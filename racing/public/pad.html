@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="theme-color" content="#15171c">
+<title>方向盘</title><link rel="icon" href="icon.svg"><link rel="stylesheet" href="pad.css">
+</head>
+<body>
+<div id="app">
+  <form id="join" class="page">
+    <h1>甩尾大奖赛</h1>
+    <label for="name">车手名字</label>
+    <input id="name" maxlength="8" autocomplete="off" enterkeyhint="go" placeholder="最多 8 个字">
+    <button class="go">上车</button>
+    <p id="joinmsg" role="status"></p>
+  </form>
+  <section id="wait" class="page" hidden>
+    <div class="info"><h2 id="w1"></h2><p id="w2"></p><button id="start" class="go" hidden></button><button id="stop" type="button" hidden>结束整场比赛</button></div>
+    <div class="setup"><div id="colors" role="group" aria-label="车身颜色"></div>
+      <div id="wheel" aria-hidden="true"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="42" fill="none" stroke="currentColor" stroke-width="9"/><path d="M9 47h82M50 52v38" stroke="currentColor" stroke-width="9"/><circle cx="50" cy="50" r="13" fill="var(--c)"/><path d="M45 3h10v12H45z" fill="var(--c)"/></svg></div>
+      <p id="tip"></p>
+      <div class="row"><button id="center" type="button">回正方向盘</button><button id="sens" type="button"></button><button id="mode" type="button"></button><button id="leave" type="button">退出</button></div></div>
+  </section>
+  <section id="drive" hidden>
+    <button id="brake" class="pedal" type="button"><span>刹车</span></button>
+    <div id="mid"><button id="open" type="button">菜单</button><div id="stat"><b id="rank"></b><span id="lap"></span></div><button id="item" type="button" aria-label="使用道具"></button><div id="bar"><i></i></div></div>
+    <button id="gas" class="pedal" type="button"><span>加速</span></button>
+    <div id="slide" hidden><i></i><span>左右滑动转向</span></div>
+  </section>
+  <div id="menu" role="dialog" aria-label="比赛菜单" hidden><section>
+    <button id="back" class="go" type="button">继续比赛</button>
+    <button id="quit" type="button">退出比赛</button>
+    <button id="endall" type="button">结束整场比赛</button>
+  </section></div>
+  <p id="net" role="status" hidden>正在重新连接…</p>
+</div>
+<script type="module" src="js/pad.js"></script>
+</body>
+</html>

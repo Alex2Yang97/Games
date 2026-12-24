@@ -1,0 +1,83 @@
+// 手机方向盘
+import { COLORS, ICONS } from './shared.js';
+const $ = (id) => document.getElementById(id), app = $('app');
+const store = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* 无痕模式 */ } } };
+let token = store.get('token'); if (!token) { token = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join(''); store.set('token', token); }
+let joined = false, me = null, st = { phase: 'lobby' };
+
+// ---- 连接：优先 WebSocket；连不上（部分 iPhone 拒绝自签名证书）时改用 SSE + POST ----
+let ws = null, sse = null, up = false, wsFails = 0, wsWorked = false;
+const online = (v) => { up = v; $('net').hidden = v || !joined; if (v && joined) send({ t: 'join', name: $('name').value }); };
+function connect() {
+  if (wsFails >= 2 && !wsWorked) return connectSse();
+  let opened = false; ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?role=pad&k=${token}`); const mine = ws, t = setTimeout(() => { if (!opened) mine.close(); }, 2500);
+  ws.onopen = () => { opened = wsWorked = true; clearTimeout(t); online(true); }; ws.onmessage = (e) => receive(JSON.parse(e.data)); ws.onclose = () => { clearTimeout(t); if (ws !== mine) return; if (!opened) wsFails++; online(false); setTimeout(connect, opened ? 300 : 500); };
+}
+function connectSse() { ws = null; sse = new EventSource(`/api/stream?k=${token}`); sse.onopen = () => online(true); sse.onmessage = (e) => receive(JSON.parse(e.data)); sse.onerror = () => { if (up) online(false); }; }
+let busy = false, queued = null; const urgent = [];
+function pump() { if (busy) return; const m = urgent.shift() ?? queued; if (m == null) return; if (m === queued) queued = null; busy = true; fetch('/api/send', { method: 'POST', body: JSON.stringify({ k: token, m }), headers: { 'content-type': 'application/json' } }).catch(() => {}).finally(() => { busy = false; pump(); }); }
+function send(m) { if (ws) { if (ws.readyState === 1) ws.send(JSON.stringify(m)); } else if (sse) { if (Array.isArray(m)) queued = m; else urgent.push(m); pump(); } }
+
+function receive(m) {
+  if (m.t === 'you') { me = m; const c = COLORS[m.color]; document.documentElement.style.setProperty('--c', c.hex); document.documentElement.style.setProperty('--ink', c.ink); $('joinmsg').textContent = ''; render(); }
+  else if (m.t === 'state') { st = m; render(); }
+  else if (m.t === 'full') { joined = false; show('join'); $('joinmsg').textContent = '已经坐满 8 人了'; }
+  else if (m.t === 'kicked') { joined = false; me = null; $('menu').hidden = true; show('join'); $('joinmsg').textContent = '你已离开比赛，可以重新上车'; }
+  else if (m.t === 'fx') { const bad = m.k === 'hit' || m.k === 'wall'; const cls = m.k === 'hit' ? 'hit' : ['pad', 'box', 'driftboost', 'perfect', 'block', 'finish'].includes(m.k) ? 'nice' : ''; if (cls) { app.classList.remove('hit', 'nice'); void app.offsetWidth; app.classList.add(cls); } navigator.vibrate?.(m.k === 'hit' ? [90, 40, 90] : m.k === 'finish' ? [60, 60, 60, 60, 160] : bad ? 45 : 18); }
+}
+const show = (id) => { for (const k of ['join', 'wait', 'drive']) $(k).hidden = k !== id; };
+function render() {
+  if (!joined || !me) return; const drive = (st.phase === 'race' || st.phase === 'intro') && !st.wait; show(drive ? 'drive' : 'wait'); if (!drive) { release(); $('menu').hidden = true; } $('endall').hidden = !me.captain; $('stop').hidden = !(me.host && me.captain && !['lobby', 'final'].includes(st.phase));
+  if (drive) { $('rank').textContent = st.phase === 'race' ? st.rank : me.name; $('rank').style.fontSize = st.phase === 'race' ? '' : '26px'; $('lap').textContent = st.phase === 'intro' ? '准备' : st.done ? '已完赛' : `第 ${st.lap}/${st.laps} 圈`; const key = st.roll ? 'roll' : st.item || ''; if ($('item').dataset.k !== key) { $('item').dataset.k = key; $('item').className = st.roll ? 'roll' : st.item ? 'has' : ''; $('item').innerHTML = st.item ? ICONS[st.item] + `<span>${st.name}</span>` : ''; if (st.item) navigator.vibrate?.(25); } return; }
+  const inMatch = st.phase !== 'lobby', T = $('w1'), S = $('w2');
+  if (!me.host) { T.textContent = '等待电脑'; S.textContent = '请在电脑上打开比赛页面'; } else if (st.phase === 'paused') { T.textContent = '已暂停'; S.textContent = '在电脑上继续比赛'; } else if (st.wait) { T.textContent = st.phase === 'final' ? '本场已结束' : '比赛进行中'; S.textContent = st.phase === 'final' ? '下一场自动加入' : '下一轮开始时自动加入'; }
+  else if (st.phase === 'result') { T.textContent = `第 ${st.rank} 名`; S.textContent = `本轮 +${st.gain} 分，总分 ${st.points}，总排名第 ${st.place}`; } else if (st.phase === 'final') { T.textContent = st.place === 1 ? '总冠军！' : `总排名第 ${st.place}`; S.textContent = `总分 ${st.points}`; } else { T.textContent = me.name; S.textContent = me.captain ? '人齐后由你开始比赛' : '等待比赛开始'; }
+  $('start').hidden = !(me.host && me.captain && ['lobby', 'result', 'final'].includes(st.phase)); $('start').textContent = st.phase === 'result' ? (st.round < st.rounds ? '下一轮' : '看总排名') : st.phase === 'final' ? '回到大厅' : '开始比赛';
+  $('colors').hidden = inMatch; $('colors').replaceChildren(...COLORS.map((c, i) => { const b = document.createElement('button'); b.type = 'button'; b.style.setProperty('--k', c.hex); b.ariaLabel = c.name; b.setAttribute('aria-pressed', i === me.color); b.disabled = i !== me.color && me.taken.includes(i); b.onclick = () => send({ t: 'color', c: i }); return b; }));
+}
+
+// ---- 倾斜：取重力在“屏幕右方”上的分量，竖着拿、平放、斜着拿都适用 ----
+const RAD = Math.PI / 180; let raw = 0, seen = false, denied = false, zero = 0, turned = false, touchMode = store.get('mode') === 'touch', sens = Number(store.get('sens') ?? 1);
+const FULL = [42, 32, 23], SENS = ['迟缓', '标准', '灵敏'];
+function layoutScreen() { const w = innerWidth, hh = innerHeight; turned = hh > w && joined; document.documentElement.style.setProperty('--w', w + 'px'); document.documentElement.style.setProperty('--h', hh + 'px'); app.classList.toggle('turn', turned); }
+addEventListener('resize', layoutScreen); addEventListener('orientationchange', () => setTimeout(layoutScreen, 250)); layoutScreen();
+function onTilt(e) {
+  if (e.beta == null || e.gamma == null) return; if (!seen) { seen = true; setMode(touchMode); } const b = e.beta * RAD, g = e.gamma * RAD, dx = Math.cos(b) * Math.sin(g), dy = -Math.sin(b);
+  const a = ((screen.orientation?.angle ?? window.orientation ?? 0) + (turned ? 90 : 0)) * RAD, side = dx * Math.cos(a) - dy * Math.sin(a); raw = Math.asin(Math.max(-1, Math.min(1, side))) / RAD; push(false);
+}
+let slideV = 0;
+function steer() { if (touchMode || !seen) return slideV; let d = raw - zero; const dead = 1.5; d = Math.abs(d) < dead ? 0 : d - Math.sign(d) * dead; const v = Math.max(-1, Math.min(1, d / FULL[sens])); return v * (0.72 + 0.28 * Math.abs(v)); } // 中间柔和，打满时到底
+async function motion() { try { if (typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission) { if (await DeviceOrientationEvent.requestPermission() !== 'granted') { denied = true; return; } } addEventListener('deviceorientation', onTilt); } catch { /* 无传感器 */ } }
+
+$('name').value = store.get('name') || '';
+$('join').onsubmit = async (e) => {
+  e.preventDefault(); $('name').blur(); const ask = motion(); // iPhone 要求在点击里立刻申请权限
+  await ask; store.set('name', $('name').value.trim()); joined = true; layoutScreen(); keepAwake(); if (!up) $('joinmsg').textContent = '正在连接…'; else send({ t: 'join', name: $('name').value });
+  document.documentElement.requestFullscreen?.().then(() => screen.orientation?.lock?.('landscape')).catch(() => {}); setTimeout(() => { setMode(touchMode); }, 900);
+};
+let lock; async function keepAwake() { try { lock = await navigator.wakeLock?.request('screen'); } catch { /* 不支持就算了 */ } }
+document.addEventListener('visibilitychange', () => { if (document.hidden) release(); else if (joined) keepAwake(); });
+
+function setMode(v) { touchMode = v; const t = v || !seen; $('drive').classList.toggle('touch', t); $('slide').hidden = !t; $('mode').textContent = v ? '改用倾斜转向' : '改用触摸转向'; $('mode').hidden = !seen; $('center').hidden = t; $('sens').hidden = t; $('sens').textContent = '灵敏度：' + SENS[sens]; $('tip').textContent = denied ? '倾斜权限没有开启。重新打开此页面并点“允许”，或先用触摸转向' : !seen ? '没有读到倾斜传感器，已改用触摸转向' : v ? '左侧滑动转向，右侧加速和刹车' : '横握手机左右转动，试试方向盘'; }
+$('mode').onclick = () => { store.set('mode', touchMode ? 'tilt' : 'touch'); slideV = 0; setMode(!touchMode); }; $('center').onclick = () => { zero = Math.max(-35, Math.min(35, raw)); }; $('sens').onclick = () => { sens = (sens + 1) % 3; store.set('sens', sens); setMode(touchMode); };
+// 退出与结束：比赛中要点两次才生效，免得误触
+function twice(el, text, warn, act) { let t; const calm = () => { clearTimeout(t); t = 0; el.classList.remove('sure'); el.textContent = text; }; el.onclick = () => { if (st.phase !== 'lobby' && !t) { el.classList.add('sure'); el.textContent = warn; t = setTimeout(calm, 3500); return; } calm(); act(); }; }
+const menu = (v) => { $('menu').hidden = !v; $('endall').hidden = !me?.captain; if (v) { release(); push(true); } };
+const leave = () => { menu(false); const mid = st.phase !== 'lobby'; send({ t: 'leave' }); joined = false; me = null; st = { phase: 'lobby' }; show('join'); $('joinmsg').textContent = mid ? '你已退出比赛。想回来就再点“上车”，下一轮开始参赛' : ''; layoutScreen(); }, endAll = () => { menu(false); send({ t: 'end' }); };
+twice($('leave'), '退出', '再点一次退出', leave); twice($('quit'), '退出比赛', '再点一次，确认退出', leave); twice($('endall'), '结束整场比赛', '所有人都会结束，再点一次确认', endAll); twice($('stop'), '结束整场比赛', '再点一次，确认结束', endAll);
+$('open').onclick = () => menu(true); $('back').onclick = () => menu(false); $('start').onclick = () => send({ t: 'go' });
+
+// ---- 踏板：多点触控，手指滑出按钮也不会松开 ----
+const held = { gas: new Set(), brake: new Set() }; let lastSent = '', sentAt = 0;
+for (const k of ['gas', 'brake']) { const el = $(k); el.addEventListener('pointerdown', (e) => { e.preventDefault(); try { el.setPointerCapture(e.pointerId); } catch { /* 合成事件 */ } held[k].add(e.pointerId); el.classList.add('on'); push(true); }); for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(ev, (e) => { held[k].delete(e.pointerId); if (!held[k].size) el.classList.remove('on'); push(true); }); }
+function release() { for (const k in held) { held[k].clear(); $(k).classList.remove('on'); } }
+$('item').addEventListener('pointerdown', (e) => { e.preventDefault(); if (st.item) send({ t: 'use' }); });
+{ const el = $('slide'); let id = null, ox = 0; const pos = (e) => (turned ? e.clientY : e.clientX); el.addEventListener('pointerdown', (e) => { id = e.pointerId; ox = pos(e); el.setPointerCapture(id); }); el.addEventListener('pointermove', (e) => { if (e.pointerId === id) slideV = Math.max(-1, Math.min(1, (pos(e) - ox) / 85)); }); for (const ev of ['pointerup', 'pointercancel']) el.addEventListener(ev, (e) => { if (e.pointerId === id) { id = null; slideV = 0; } }); }
+for (const ev of ['contextmenu', 'gesturestart', 'dblclick', 'selectstart']) document.addEventListener(ev, (e) => { if (e.target.tagName !== 'INPUT') e.preventDefault(); });
+
+function push(now) { // 变化才发，最多 60 次/秒；没变化时每 200ms 报一次平安
+  if (!joined || !up || $('drive').hidden) return; const t = performance.now(), m = [Math.round(steer() * 200) / 200, held.gas.size ? 1 : 0, held.brake.size ? 1 : 0], s = m.join(); if (!now && ((s === lastSent && t - sentAt < 200) || t - sentAt < 14)) return; lastSent = s; sentAt = t; send(m);
+}
+const bar = $('bar').firstChild, knob = $('slide').firstElementChild, wheel = $('wheel').firstElementChild;
+(function loop() { requestAnimationFrame(loop); if (!joined) return; const v = steer(); push(false); if (!$('drive').hidden) { bar.style.transform = `translateX(${v * 228}%)`; if (!$('slide').hidden) knob.style.transform = `translateX(${v * 228}%)`; } else wheel.style.transform = `rotate(${v * 90}deg)`; })();
+setMode(touchMode); connect();

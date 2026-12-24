@@ -1,0 +1,33 @@
+# Drift Grand Prix
+
+English | [简体中文](README.zh-CN.md)
+
+A local party racing game. One computer shows every player's view in split screen, and each phone is a steering wheel: tilt to steer, two pedals for gas and brake. Up to 8 cars, with computer drivers filling empty seats. The in-game text is Chinese.
+
+## Start
+1. Double-click `Start Racing.command`, or run `npm install` and then `node server.js`, and open http://localhost:4400 in Chrome or Edge. You need Node 18 or newer. The first start needs internet to install dependencies.
+2. Put the phones on the same Wi-Fi and scan the QR code.
+3. The phone will warn about the certificate. That is expected: tilt sensors only work over HTTPS, and a local server can only use a certificate it made itself. On iPhone choose Show Details → visit this website; on Android choose Advanced → Proceed.
+4. Enter a name, tap 上车 (Join) and allow motion access. The first phone to join can start the match.
+
+## Controls
+| Action | Phone |
+| --- | --- |
+| Steer | Hold the phone sideways and turn it like a wheel |
+| Gas / brake | Right / left pedal; keep braking after a stop to reverse |
+| Drift | Hold gas and tap brake in a corner; release for a boost |
+| Use item | Tap the item card in the middle |
+
+No phone? Add keyboard players in the lobby (WASD + E, or arrows + right Shift). Items are nitro, bomb, oil, shield, rocket and EMP.
+
+## Tracks and scoring
+Twelve short tracks: Paris, Sedona, Grand Canyon, Brooklyn Bridge, Manhattan, New Orleans, Highway 1, San Diego, plus a beach, a sunset canyon, a snowy pass and a neon city. The eight real places all cross themselves, either at a level crossing with cross traffic or over a bridge.
+
+A match is 2, 4, 6 or 8 rounds of 3, 5 or 8 laps. Each round pays 12, 9, 7, 5, 4, 3, 2, 1 points by position, plus 1 for the fastest lap, and the last round can count double.
+
+## Leaving early
+- Players: 菜单 → 退出比赛 on the phone. The screen splits again for whoever is left, and you can rejoin for the next round.
+- Host: the 暂停 / 结束 button on the computer, or Esc, to resume, restart the round, end now with standings from the finished rounds, or remove a player. The first phone to join can also end the match.
+
+## Development
+`public/js/sim/` holds the tracks, physics and items and runs without graphics; `public/js/host/` is the computer screen; `public/js/pad.js` is the phone; `server.js` serves the pages and relays input. Run `npm test` for the tests and `node test/fake-phones.mjs 4` to simulate four phones.
