@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Chip Table</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#04211f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="icon" href="icon.svg">
+<link rel="manifest" href="app.webmanifest">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@600;800&display=swap" media="print" onload="this.media='all'">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="home" hidden></main>
+<main id="game" hidden>
+  <header id="top">
+    <div id="title"><strong id="tname"></strong><span id="blinds"></span></div>
+    <button id="b-invite" class="tool" data-sheet="invite"></button>
+    <button id="b-results" class="tool" data-sheet="results"></button>
+    <button id="b-table" class="tool" data-sheet="table"></button>
+    <button id="b-sound" class="tool"></button>
+  </header>
+  <section id="room">
+    <div id="felt"><div id="rail"></div></div>
+    <div id="center">
+      <div id="street"></div>
+      <button id="board" data-sheet="cards"></button>
+      <div id="pot"></div>
+      <div id="note"></div>
+    </div>
+    <div id="seats"></div>
+    <button id="b-unit" hidden></button>
+    <div id="flow" aria-live="polite"></div>
+  </section>
+  <section id="tray" aria-label="Your actions"></section>
+</main>
+<div id="splash" aria-hidden="true"></div>
+<div id="fx" aria-hidden="true"></div>
+<div id="offline" role="status" hidden>Reconnecting to the table…</div>
+<dialog id="sheet"></dialog>
+<div id="toast" role="alert"></div>
+<script src="i18n.js"></script>
+<script src="qr.js"></script>
+<script src="sound.js"></script>
+<script src="cards.js"></script>
+<script src="art.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
