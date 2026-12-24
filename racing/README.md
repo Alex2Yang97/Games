@@ -29,5 +29,12 @@ A match is 2, 4, 6 or 8 rounds of 3, 5 or 8 laps. Each round pays 12, 9, 7, 5, 4
 - Players: 菜单 → 退出比赛 on the phone. The screen splits again for whoever is left, and you can rejoin for the next round.
 - Host: the 暂停 / 结束 button on the computer, or Esc, to resume, restart the round, end now with standings from the finished rounds, or remove a player. The first phone to join can also end the match.
 
+## Graphics
+Switch 画质 (graphics) in the lobby or the pause menu; it applies at once.
+- 流畅 (Smooth, default): reflections, clear-coat paint, road grain and simple car shadows on every track, plus light glow on the night tracks (Manhattan, New Orleans, neon city). Contact shadows and street lighting are computed once while a track loads; plants sway in the wind and the sea has shallows and surf.
+- 精致 (Fine): adds real-time shadows from cars and moving obstacles. It falls back to Smooth by itself if the graphics card cannot keep up.
+
+Resolution also drops automatically to protect the frame rate. Alt+F shows the frame rate.
+
 ## Development
 `public/js/sim/` holds the tracks, physics and items and runs without graphics; `public/js/host/` is the computer screen; `public/js/pad.js` is the phone; `server.js` serves the pages and relays input. Run `npm test` for the tests and `node test/fake-phones.mjs 4` to simulate four phones.

@@ -13,12 +13,13 @@ const clock = (s) => (s == null ? '—' : `${Math.floor(s / 60)}:${(s % 60).toFi
 const BOT_NAMES = ['阿漂', '老油门', '小弯王', '铁头', '慢半拍', '风火轮', '直线侠', '刹不住'];
 
 const saved = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
-const cfg = Object.assign({ rounds: 4, laps: 5, fill: 6, level: 1, double: true, off: [] }, saved('cfg2', {})); // off：不想跑的赛道
+const cfg = Object.assign({ rounds: 4, laps: 5, fill: 6, level: 1, double: true, off: [], look: 'smooth' }, saved('cfg2', {})); // off：不想跑的赛道
 const keepCfg = () => localStorage.setItem('cfg2', JSON.stringify(cfg)), chosen = () => { const l = TRACKS.filter((d) => !cfg.off.includes(d.id)); return l.length ? l : TRACKS; };
 const LEVEL = [[0.8, 0.87], [0.87, 0.94], [0.94, 1.0]];
 let info = { join: location.origin, secure: true }, roster = [], phase = 'lobby', match = null, race = null, track = null, paused = false;
 const inputs = new Map(); // id -> {steer, gas, brake, at}
-const view = createView($('gl'));
+const view = createView($('gl')); view.quality(cfg.look === 'fine');
+const LOOKS = [['smooth', '流畅'], ['fine', '精致']], setLook = (v) => { cfg.look = v; keepCfg(); view.quality(v === 'fine'); };
 
 // ---- 与服务器通信 ----
 let ws;
@@ -127,12 +128,13 @@ function setPaused(v) {
   document.body.append(h('div', { id: 'pause' }, h('section', {}, h('h2', {}, '已暂停'), h('button', { class: 'go', onclick: () => setPaused(false) }, '继续比赛'),
     phase === 'result' ? null : h('button', { onclick: () => { setPaused(false); snd.stopEngines(); nextRound(); } }, '重跑这一轮'),
     n ? h('button', { onclick: endMatch }, `提前结束，按已完成的 ${n} 轮排名`) : null, h('button', { onclick: () => toLobby() }, n ? '放弃成绩，回到大厅' : '结束比赛，回到大厅'),
+    h('div', { class: 'look' }, h('span', {}, '画质'), LOOKS.map(([v, t]) => h('button', { 'aria-pressed': String(cfg.look === v), onclick: () => { setLook(v); setPaused(true); } }, t))),
     h('h3', {}, '让某位玩家退出'), h('div', { class: 'who' }, racers().map((s) => h('button', { style: paint(s.color), onclick: () => { playerLeft(s.id); send({ t: 'kick', id: s.id }); } }, h('i', { class: 'swatch' }), h('span', { class: 'nm' }, s.name), '退出'))))));
 }
 
 // ---- 界面 ----
 function plate(p) { return h('div', { class: 'plate', style: paint(p.color) }, h('i', { class: 'swatch' }), h('span', { class: 'nm' }, p.name), match?.left.has(p.id) ? h('small', {}, '已退出') : null); }
-function choice(label, key, opts) { return h('fieldset', {}, h('legend', {}, label), h('div', { class: 'seg' }, opts.map(([v, t]) => h('button', { type: 'button', 'aria-pressed': String(cfg[key] === v), onclick: () => { cfg[key] = v; keepCfg(); drawLobby(); } }, t)))); }
+function choice(label, key, opts) { return h('fieldset', {}, h('legend', {}, label), h('div', { class: 'seg' }, opts.map(([v, t]) => h('button', { type: 'button', 'aria-pressed': String(cfg[key] === v), onclick: () => { if (key === 'look') setLook(v); else { cfg[key] = v; keepCfg(); } drawLobby(); } }, t)))); }
 // 赛道缩略图：俯视轮廓，桥面用亮色标出
 const thumbs = new Map(); function thumb(d) {
   if (!thumbs.has(d.id)) { const T = buildTrack(d), x0 = Math.min(...T.x), x1 = Math.max(...T.x), z0 = Math.min(...T.z), z1 = Math.max(...T.z), k = Math.min(84 / (x1 - x0), 44 / (z1 - z0)), P = (i) => `${(50 + ((x0 + x1) / 2 - T.x[i % T.N]) * k).toFixed(1)} ${(28 + ((z0 + z1) / 2 - T.z[i % T.N]) * k).toFixed(1)}`; let all = '', deck = ''; for (let i = 0; i < T.N; i += 2) { all += (i ? 'L' : 'M') + P(i); if (T.over[i]) deck += `M${P(i)}L${P(i + 2)}`; }
@@ -151,7 +153,7 @@ function drawLobby() {
     h('div', { class: 'garage' },
       h('div', { class: 'grid' }, slots.map((p, i) => (p ? h('div', { class: 'slot on' + (p.online ? '' : ' off'), style: paint(p.color) }, h('b', {}, String(i + 1)), h('span', { class: 'nm' }, p.name), h('small', {}, p.kind === 'key' ? (p.id === 'k1' ? 'W A S D，E 用道具' : '方向键，右 Shift 用道具') : p.online ? '手机已连接' : '已断线'), h('button', { class: 'x', 'aria-label': `移除${p.name}`, onclick: () => send({ t: 'kick', id: p.id }) }, '×')) : h('div', { class: 'slot' }, h('b', {}, String(i + 1)), h('span', { class: 'nm' }, '空位'))))),
       h('div', { class: 'keys' }, '没带手机？', [1, 2].map((n) => h('button', { type: 'button', disabled: roster.some((p) => p.id === 'k' + n) || roster.length >= 8, onclick: () => send({ t: 'addKey', n }) }, `添加键盘玩家 ${n}`))),
-      h('div', { class: 'opts' }, choice('轮数', 'rounds', [[2, '2'], [4, '4'], [6, '6'], [8, '8']]), choice('每轮圈数', 'laps', [[3, '3'], [5, '5'], [8, '8']]), choice('电脑车手', 'fill', [[0, '不要'], [4, '补到 4'], [6, '补到 6'], [8, '补到 8']]), choice('电脑水平', 'level', [[0, '轻松'], [1, '普通'], [2, '高手']]), choice('末轮积分双倍', 'double', [[true, '开'], [false, '关']]), trackPicker()),
+      h('div', { class: 'opts' }, choice('轮数', 'rounds', [[2, '2'], [4, '4'], [6, '6'], [8, '8']]), choice('每轮圈数', 'laps', [[3, '3'], [5, '5'], [8, '8']]), choice('电脑车手', 'fill', [[0, '不要'], [4, '补到 4'], [6, '补到 6'], [8, '补到 8']]), choice('电脑水平', 'level', [[0, '轻松'], [1, '普通'], [2, '高手']]), choice('末轮积分双倍', 'double', [[true, '开'], [false, '关']]), choice('画质', 'look', LOOKS), trackPicker()),
       h('button', { class: 'go', disabled: !ready, onclick: startMatch }, ready ? `${ready} 人就位，开始比赛` : '等待车手加入'))));
   if (had) document.querySelector(`[data-track=${had}]`)?.focus();
 }
@@ -236,7 +238,7 @@ function frame(now) {
   const alpha = run ? acc / DT : 1; if (run && race.phase === 'done') acc = 0;
   view.draw({ t: T0, dt, alpha, views, mode: phase === 'race' ? 'race' : phase === 'intro' ? 'fly' : 'tv', fly: 0.012 + flyT * 0.024, focus: phase === 'lobby' ? 2 : race.ranking[0]?.i || 0 });
   if (phase === 'race') { hud(now); if (race.phase === 'race' && !paused) for (const x of cells) snd.engine(x.c.id, x.c, cells.length); } sendPads();
-  if (!$('fps').hidden && (now | 0) % 20 === 0) $('fps').textContent = `${view.stats.fps.toFixed(0)} 帧  清晰度 ${(view.stats.scale * 100).toFixed(0)}%`;
+  if (!$('fps').hidden && (now | 0) % 20 === 0) $('fps').textContent = `${view.stats.fps.toFixed(0)} 帧  清晰度 ${(view.stats.scale * 100).toFixed(0)}%${view.stats.lean ? '  已自动改用流畅档' : ''}`;
 }
 const drawMute = () => { $('mute').textContent = snd.isMuted() ? '声音：关' : '声音：开'; }; $('mute').onclick = () => { snd.setMuted(!snd.isMuted()); drawMute(); }; drawMute();
 $('menu').onclick = () => setPaused(!paused);

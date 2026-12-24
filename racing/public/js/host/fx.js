@@ -1,12 +1,23 @@
 // 粒子、轮胎印、投射物。全部预先分配，比赛中不产生内存垃圾，避免卡顿。
 import * as THREE from 'three';
-import { merge, tint, box } from './geo.js';
+import { merge, tint, box, matte } from './geo.js';
+import { G as SHARED } from './surface.js';
 
 export function makeFx(scene, world) {
   const N = 1400, pos = new Float32Array(N * 3), col = new Float32Array(N * 4), size = new Float32Array(N), vel = new Float32Array(N * 3), life = new Float32Array(N), max = new Float32Array(N), grow = new Float32Array(N), grav = new Float32Array(N), alpha = new Float32Array(N);
   let head = 0; const geo = new THREE.BufferGeometry(), dyn = (a, n) => { const b = new THREE.BufferAttribute(a, n); b.setUsage(THREE.DynamicDrawUsage); return b; };
   geo.setAttribute('position', dyn(pos, 3)); geo.setAttribute('tone', dyn(col, 4)); geo.setAttribute('size', dyn(size, 1));
-  const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { h: { value: 800 } }, vertexShader: 'attribute vec4 tone;attribute float size;varying vec4 c;uniform float h;void main(){c=tone;vec4 v=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*v;gl_PointSize=min(h*.5,size*h/max(.5,-v.z));}', fragmentShader: 'varying vec4 c;void main(){float d=length(gl_PointCoord-.5);if(d>.5||c.a<.01)discard;gl_FragColor=vec4(c.rgb,c.a*smoothstep(.5,.28,d));\n#include <colorspace_fragment>\n}' });
+  // 深度略往镜头偏，烟雾才不会被路面切出硬边
+  const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { h: { value: 800 }, bias: { value: 0.5 }, gGrit: SHARED.gGrit, gSun: SHARED.gSun }, vertexShader: `attribute vec4 tone;attribute float size;varying vec4 c;varying vec3 q,l;uniform float h,bias;uniform vec3 gSun;
+void main(){c=tone;vec4 v=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*v;vec4 n=projectionMatrix*vec4(v.xy,min(v.z+min(size*bias,.7),-.4),1.);gl_Position.z=n.z/n.w*gl_Position.w;gl_PointSize=min(h*.5,size*h/max(.5,-v.z));
+l=normalize((viewMatrix*vec4(gSun,0.)).xyz);float id=float(gl_VertexID);q=vec3(fract(id*.618),fract(id*.379),smoothstep(.4,.75,size));}`,
+    // 大颗粒是烟和尘：受光、边缘成絮；小颗粒是火花：中心更亮
+    fragmentShader: `varying vec4 c;varying vec3 q,l;uniform sampler2D gGrit;void main(){vec2 p=gl_PointCoord-.5;float d=length(p);if(d>.5||c.a<.01)discard;vec3 k=c.rgb;float a;
+if(q.z>.01){float n=texture2D(gGrit,p*.42+q.xy).g*.65+texture2D(gGrit,p*1.1+q.yx).g*.35;vec3 s=vec3(p.x*2.,-p.y*2.,sqrt(max(0.,1.-4.*d*d)));k*=mix(1.,.72+.42*dot(s,l)+(n-.5)*.35,q.z);a=smoothstep(.5,.12,d+(n-.5)*.42*q.z);}else{a=smoothstep(.5,.2,d);k+=k*smoothstep(.28,.0,d)*.9;}
+gl_FragColor=vec4(k,c.a*a);
+#include <tonemapping_fragment>
+#include <colorspace_fragment>
+}` });
   const pts = new THREE.Points(geo, mat); pts.frustumCulled = false; pts.renderOrder = 5; scene.add(pts);
   const K = {}; const rgb = (h) => (K[h] ??= new THREE.Color(h)), R = () => Math.random() - 0.5;
   function spawn(x, y, z, vx, vy, vz, s, t, hex, a = 0.8, gr = 0, gv = 0) { const i = head; head = (head + 1) % N; const c = rgb(hex); pos[i * 3] = x; pos[i * 3 + 1] = y; pos[i * 3 + 2] = z; vel[i * 3] = vx; vel[i * 3 + 1] = vy; vel[i * 3 + 2] = vz; size[i] = s; life[i] = max[i] = t; grow[i] = gr; grav[i] = gv; alpha[i] = a; col[i * 4] = c.r; col[i * 4 + 1] = c.g; col[i * 4 + 2] = c.b; col[i * 4 + 3] = a; }
@@ -18,7 +29,7 @@ export function makeFx(scene, world) {
   function mark(key, x, y, z, rx, rz) { const p = last.get(key); if (!p) { last.set(key, [x, y, z]); return; } const d = Math.hypot(x - p[0], z - p[2]); if (d < 0.7) return; if (d < 4) { const o = sh * 12, w = 0.19; sp.set([p[0] - rx * w, p[1], p[2] - rz * w, p[0] + rx * w, p[1], p[2] + rz * w, x - rx * w, y, z - rz * w, x + rx * w, y, z + rz * w], o); sb.addUpdateRange(o, 12); sb.needsUpdate = true; sh = (sh + 1) % S; } p[0] = x; p[1] = y; p[2] = z; }
 
   // 投射物与油渍对象池
-  const vc = new THREE.MeshLambertMaterial({ vertexColors: true }), G = {
+  const vc = matte({ vertexColors: true }), G = {
     bomb: merge([tint(new THREE.SphereGeometry(0.8, 14, 10), '#2b2f38'), tint(new THREE.CylinderGeometry(0.22, 0.22, 0.4, 8).translate(0, 0.85, 0), '#8b8f9b'), tint(new THREE.SphereGeometry(0.2, 8, 6).translate(0, 1.15, 0), '#ff7d1f')]),
     rocket: merge([tint(new THREE.CylinderGeometry(0.32, 0.32, 1.8, 10).rotateX(Math.PI / 2), '#f7f4ea'), tint(new THREE.ConeGeometry(0.32, 0.7, 10).rotateX(Math.PI / 2).translate(0, 0, 1.25), '#e63329'), box(1.3, 0.08, 0.5, 0, 0, -0.75, '#e63329'), box(0.08, 1.3, 0.5, 0, 0, -0.75, '#e63329')]),
     oil: tint(new THREE.CircleGeometry(2, 20).rotateX(-Math.PI / 2), '#1a1428'),
