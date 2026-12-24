@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>World Tycoon</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ffc928">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;700;900&display=swap" media="print" onload="this.media='all'">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="home" hidden></main>
+<main id="lobby" hidden></main>
+<main id="game" hidden>
+  <header id="top"><strong id="roundno"></strong><span id="tools"></span></header>
+  <section id="boardwrap"><div id="board"><div id="cells"></div><div id="middle"><div id="scene"></div><div id="pins"></div><div id="dice"></div><div id="news" aria-live="polite"></div><div id="card" hidden></div></div><div id="tokens"></div></div></section>
+  <aside id="side"><div id="people"></div><div id="event" hidden></div><section id="tray"></section><ol id="feed"></ol></aside>
+</main>
+<div id="offline" role="status" hidden></div>
+<dialog id="sheet"></dialog>
+<div id="toast" role="alert"></div>
+<script src="i18n.js"></script>
+<script src="board.js"></script>
+<script src="qr.js"></script>
+<script src="sound.js"></script>
+<script src="art.js"></script>
+<script src="map.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

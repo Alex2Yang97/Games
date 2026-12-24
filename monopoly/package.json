@@ -1,0 +1,13 @@
+{
+  "name": "world-tycoon",
+  "version": "1.1.0",
+  "private": true,
+  "description": "A bilingual property-trading board game for 2-8 phones on one Wi-Fi",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
