@@ -1,8 +1,8 @@
 # Chip Table
 
-Texas Hold'em with friends, on everyone's phone. Use it as chips for a real deck, or let the app deal when nobody has cards. For fun between friends; it handles no payments.
+English | [简体中文](README.zh-CN.md)
 
-[中文说明](README.zh-CN.md)
+Texas Hold'em with friends, on everyone's phone. Use it as chips for a real deck, or let the app deal when nobody has cards. For fun between friends; it handles no payments.
 
 ## Play
 1. Double-click `Start Chip Table.command` (or run `node server.js`). It needs Node 18 or newer and nothing else.

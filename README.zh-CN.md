@@ -1,0 +1,13 @@
+# 游戏合集
+
+[English](README.md) | 简体中文
+
+和朋友在同一 Wi-Fi 下一起玩的小游戏。每个文件夹是一个独立的游戏，内附说明。
+
+| 游戏 | 简介 |
+| --- | --- |
+| [筹码桌](chip-table/README.zh-CN.md) | 德州扑克：可以给真牌当筹码，也可以线上发牌 |
+| [环球大富翁](monopoly/README.zh-CN.md) | 2–8 人的大富翁 |
+
+## 开始
+打开游戏的文件夹，双击其中的 `Start ….command`，或在里面运行 `node server.js`。需要 Node 18 或更高版本。
