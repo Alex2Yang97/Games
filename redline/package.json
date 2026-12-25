@@ -1,0 +1,10 @@
+{
+  "name": "redline",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "写实街头竞速：电脑分屏显示，手机当方向盘，躲车流、甩警车",
+  "scripts": { "start": "node server.js", "test": "node --test test/*.test.js" },
+  "engines": { "node": ">=18" },
+  "dependencies": { "three": "^0.188.0", "ws": "^8.23.4" }
+}
