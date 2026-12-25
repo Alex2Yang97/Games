@@ -1,0 +1,4 @@
+// 开发工具：接收头像并写入 public/img。用法：node test/portraits.mjs，然后在电脑端页面的控制台执行它打印的那行代码
+import http from 'node:http'; import fs from 'node:fs'; import { CHARS } from '../public/js/sim/fighters.js';
+const dir = new URL('../public/img/', import.meta.url), ids = CHARS.map((c) => c.id);
+http.createServer((q, r) => { r.setHeader('access-control-allow-origin', 'http://localhost:4500'); let b = ''; q.on('data', (d) => { b += d; }); q.on('end', () => { try { const o = JSON.parse(b); for (const k of ids) if (o[k]) fs.writeFileSync(new URL(k + '.webp', dir), Buffer.from(o[k].split(',')[1], 'base64')); r.end('ok'); console.log('已写入', dir.pathname); process.exit(0); } catch { r.statusCode = 400; r.end(); } }); }).listen(4599, '127.0.0.1', () => console.log("(async()=>{const m=await import('/js/host/portrait.js'),c=(await import('/js/sim/fighters.js')).CHARS;await fetch('http://127.0.0.1:4599',{method:'POST',body:JSON.stringify(m.portraits(c.map(x=>x.id),c.map(x=>x.tone)))})})()"));

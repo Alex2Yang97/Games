@@ -1,0 +1,18 @@
+{
+  "name": "party-brawl",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "本地大乱斗：电脑显示画面，手机当手柄",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/*.test.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "three": "^0.188.0",
+    "ws": "^8.23.4"
+  }
+}

@@ -1,0 +1,4 @@
+// 模拟手机：node test/fake-phones.mjs [数量]。没有真手机时检查联网和多人
+import WebSocket from 'ws';
+const n = Number(process.argv[2] || 3), names = ['小雨', '大壮', '阿杰', 'Momo', '老王', '婷婷', 'Kiki', '石头'], B = [1, 1, 2, 4, 8, 16, 32];
+for (let i = 0; i < n; i++) { const ws = new WebSocket(`ws://127.0.0.1:${process.env.PORT || 4500}/ws?role=pad&k=${`fakephone-token-${i}`.padEnd(24, '0')}`), send = (m) => ws.readyState === 1 && ws.send(JSON.stringify(m)); ws.on('open', () => { send({ t: 'join', name: names[i] }); setTimeout(() => send({ t: 'ready', v: true }), 800 + i * 400); }); ws.on('error', (e) => console.log(e.message)); let x = 0, y = 0, b = 0; setInterval(() => { x = Math.random() * 2 - 1; y = Math.random() < 0.3 ? Math.random() * 2 - 1 : 0; }, 500); setInterval(() => { b = b ? 0 : B[(Math.random() * B.length) | 0]; }, 140); setInterval(() => send([x, y, b]), 17); }

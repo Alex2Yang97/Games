@@ -1,0 +1,22 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Brawl, BTN } from '../public/js/sim/brawl.js';
+import { think } from '../public/js/sim/bot.js';
+import { CHARS } from '../public/js/sim/fighters.js';
+import { STAGES } from '../public/js/sim/stages.js';
+const duel = (a = 'blaze', b = 'golem', gap = 1.6) => { const w = new Brawl(STAGES[0], [{ id: 'a', char: a, color: 0 }, { id: 'b', char: b, color: 1 }], { items: false }); w.phase = 'fight'; const [p, q] = w.fighters; Object.assign(p, { x: 0, px: 0, dir: 1 }); Object.assign(q, { x: gap, px: gap, dir: -1 }); return [w, p, q]; };
+const run = (w, n, f) => { for (let i = 0; i < n; i++) { f?.(i); w.step(); } }, tap = (f, b, x = 0, y = 0) => { f.in.edge |= b; f.in.x = x; f.in.y = y; };
+
+for (const s of STAGES) test(`${s.name}：八位角色混战，数值正常且能分出胜负`, () => { for (let seed = 1; seed <= 4; seed++) { const w = new Brawl(s, CHARS.map((c, i) => ({ id: 'b' + i, char: c.id, color: i, bot: true, level: seed % 3 })), { seed }); let n = 0; while (w.phase !== 'done' && n++ < 14000) { for (const f of w.fighters) think(w, f); w.step(); w.events.length = 0; for (const f of w.fighters) assert.ok(Number.isFinite(f.x + f.y + f.vx + f.vy + f.pct + f.ult), f.char); } assert.equal(w.phase, 'done'); assert.deepEqual(w.ranking.map((f) => f.rank), [1, 2, 3, 4, 5, 6, 7, 8]); assert.ok(w.fighters.some((f) => f.kos > 0)); } });
+for (const c of CHARS) {
+  test(`${c.name}：普通攻击、两个技能和大招都能造成伤害，技能有冷却`, () => {
+    for (const [k, b] of [['攻击', BTN.ATK], ['技能一', BTN.S1], ['技能二', BTN.S2], ['大招', BTN.ULT]]) { let best = 0; for (const gap of [1.5, 5, -1.4]) { const [w, p, q] = duel(c.id, 'golem', gap); p.dir = Math.sign(gap); p.ult = 100; tap(p, b); run(w, 330, (i) => { if (c.id === 'mecha' && b === BTN.S2 && i === 4) { q.x = p.x; q.y = p.y - 0.4; } }); best = Math.max(best, q.dealt === 0 ? p.dealt : 0); if (b === BTN.S1) assert.ok(c.skills[0].cd * 60 <= 330 || p.cd[0] > 0); } assert.ok(best > 0, k + '没有命中'); }
+  });
+}
+test('连按攻击打出三连击，按住变成蓄力重击', () => { const [w, p] = duel('blaze', 'golem', 9), seen = new Set(); run(w, 70, (i) => { if (i % 6 === 0) tap(p, BTN.ATK); if (p.move) seen.add(p.move.key); }); assert.ok(seen.has('jab2') && seen.has('jab3')); const [w2, p2] = duel('blaze', 'golem', 9); tap(p2, BTN.ATK); p2.in.held = BTN.ATK; run(w2, 40); assert.equal(p2.move.key, 'heavy'); assert.ok(p2.move.charge > 5); });
+test('受伤越多被打得越远', () => { const v = [0, 150].map((pct) => { const [w, p, q] = duel(); q.pct = pct; p.move = { key: 'heavy', def: p.def.kit.heavy, t: 0, charge: 0, seen: new Map(), mul: 1 }; let m = 0; run(w, 40, () => { m = Math.max(m, Math.abs(q.vx)); }); return m; }); assert.ok(v[1] > v[0] * 1.8, v.join()); });
+test('防御挡下伤害，完美格挡让对手硬直，抓取无视防御', () => { const [w, p, q] = duel(); q.in.held = BTN.DEF; tap(q, BTN.DEF); run(w, 14); tap(p, BTN.ATK); run(w, 12); assert.equal(q.pct, 0); assert.ok(q.guard < 100); const [w2, p2, q2] = duel(); tap(p2, BTN.ATK); run(w2, 2); tap(q2, BTN.DEF); q2.in.held = BTN.DEF; run(w2, 8); assert.ok(p2.stun > 0 && q2.pct === 0, '完美格挡'); const [w3, p3, q3] = duel('panda'); q3.in.held = BTN.DEF; tap(q3, BTN.DEF); run(w3, 14); tap(p3, BTN.S2); run(w3, 60); assert.ok(q3.pct > 0, '抓取'); });
+test('二段跳、空中冲刺和抓边可以回场', () => { const [w, p] = duel('blaze', 'golem', -6); const e = w.stage.half; Object.assign(p, { x: e + 0.7, y: 0.5, px: e + 0.7, py: 0.5, ground: null, vy: 0 }); run(w, 40); assert.ok(p.ledge > 0, '抓边'); p.in.y = 1; run(w, 20); assert.ok(p.ground && p.x < e, '爬上来'); });
+test('掉出场外丢一条命并重生，丢光出局', () => { const [w, p] = duel('blaze', 'golem', -6); for (let k = 2; k >= 0; k--) { p.x = 60; run(w, 1); assert.equal(p.stocks, k); if (k) { run(w, 96); assert.ok(!p.out && p.inv > 0 && p.pct === 0); } } assert.ok(p.out); run(w, 140); assert.equal(w.phase, 'done'); assert.equal(w.ranking[0].id, 'b'); });
+test('时间到按剩余命数和伤害排名；中途退出不影响其他人', () => { const [w, p, q] = duel('blaze', 'golem', 8); w.time = 5; p.pct = 50; run(w, 140); assert.equal(w.phase, 'done'); assert.equal(q.rank, 1); const [w2, a] = duel(); w2.leave(a); run(w2, 2); assert.equal(a.rank, 2); });
+test('大厅试玩不丢命，可随时加入离开', () => { const w = new Brawl(STAGES[1], [{ id: 'a', char: 'gale', color: 0 }], { practice: true }), p = w.fighters[0]; p.x = 60; run(w, 60); assert.ok(!p.out && p.stocks === 3); w.add({ id: 'b', char: 'frost', color: 1 }); run(w, 100); assert.ok(w.fighters[1].ground); w.leave(w.fighters[1]); run(w, 60); assert.equal(w.phase, 'fight'); });

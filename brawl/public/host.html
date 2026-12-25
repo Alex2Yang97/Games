@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title data-l>大乱斗</title>
+<link rel="icon" href="icon.svg"><link rel="stylesheet" href="host.css">
+<script type="importmap">{"imports":{"three":"/three/build/three.module.js","three/addons/":"/three/examples/jsm/"}}</script>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="tags"></div>
+<div id="hud"></div>
+<div id="clock" hidden></div>
+<div id="feed"></div>
+<div id="cutin"></div>
+<div id="big"></div>
+<main id="screen"></main>
+<div id="corner"><span id="fps" hidden></span><button id="lang" type="button" data-lang></button><button id="mute" type="button"></button><button id="full" type="button" data-l>全屏</button><button id="menu" type="button" hidden data-l>暂停</button></div>
+<div id="notice" role="status" hidden></div>
+<script src="qr.js"></script>
+<script type="module" src="js/host/main.js"></script>
+</body>
+</html>

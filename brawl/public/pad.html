@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="theme-color" content="#15101f">
+<title data-l>大乱斗手柄</title><link rel="icon" href="icon.svg"><link rel="stylesheet" href="pad.css">
+</head>
+<body>
+<div id="app">
+  <form id="join">
+    <button class="lang" type="button" data-lang></button>
+    <h1 data-l>大乱斗</h1>
+    <label for="name" data-l>你的名字</label>
+    <input id="name" maxlength="16" autocomplete="off" enterkeyhint="go" placeholder="最多 8 个字" data-la>
+    <button class="go" data-l>加入</button>
+    <p id="joinmsg" role="status"></p>
+  </form>
+  <section id="pick" hidden>
+    <div id="chars" role="group" aria-label="选择角色" data-la></div>
+    <div id="info"><header><h2 id="cname"></h2><span id="ctitle"></span></header><div id="bars"></div><ul id="skills"></ul>
+      <div class="row"><button id="ready" class="go" type="button" data-l>就选这个</button><button id="leave" type="button" data-l>退出</button></div></div>
+  </section>
+  <section id="wait" hidden><h2 id="w1"></h2><p id="w2"></p><div class="row"><button id="next" class="go" type="button" hidden data-l>再来一局</button><button id="repick" type="button" hidden data-l>换角色</button><button id="stop" type="button" hidden data-l>结束对战</button><button id="leave2" type="button" data-l>退出</button></div></section>
+  <section id="play" hidden>
+    <div id="zone" aria-label="摇杆" data-la><div id="stick"><i></i></div></div>
+    <div id="top"><button id="open" type="button" data-l>菜单</button><div id="stat"><b id="pct"></b><span id="lives"></span></div><button id="start" class="go" type="button" hidden data-l>开始对战</button></div>
+    <div id="btns"></div>
+  </section>
+  <div id="menu" role="dialog" aria-label="菜单" data-la hidden><section>
+    <button id="back" class="go" type="button" data-l>继续</button><button id="change" type="button" data-l>换角色</button><button id="endall" type="button" data-l>结束对战</button><button type="button" data-lang></button><button id="quit" type="button" data-l>退出游戏</button>
+  </section></div>
+  <p id="net" role="status" hidden data-l>正在重新连接…</p>
+</div>
+<script type="module" src="js/pad.js"></script>
+</body>
+</html>
