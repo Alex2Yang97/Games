@@ -1,0 +1,11 @@
+/* 界面配色：电脑端和手机端共用，跟着画风变 */
+:root{--bg:#101114;--card:#1d1f25;--line:#3a3d47;--text:#f4f1e6;--dim:#a5a69f;--accent:#fbbf24;--on:#17130a;--bad:#f2483b;--r:0px;--bw:3px;
+--font:"PingFang SC","Noto Sans SC","Microsoft YaHei",sans-serif;--title:ui-monospace,Menlo,Consolas,"PingFang SC","Microsoft YaHei",monospace}
+:root[data-style=modern]{--bg:#23261f;--card:#30342b;--line:#535947;--text:#f0eee2;--dim:#b0b19f;--accent:#e0a63a;--on:#1d1a10;--r:6px;--bw:1px;--title:"Avenir Next Condensed","Roboto Condensed","PingFang SC","Microsoft YaHei",sans-serif}
+:root[data-style=neon]{--bg:#070613;--card:#12102a;--line:#3c3580;--text:#ece9ff;--dim:#a29cd6;--accent:#31f0d2;--on:#04211d;--bad:#ff3d81;--r:12px;--bw:1.5px;--title:"Avenir Next","Century Gothic","PingFang SC","Microsoft YaHei",sans-serif}
+:root[data-style=paper]{--bg:#e9e4d6;--card:#fbf8ef;--line:#4b4a55;--text:#2b2b38;--dim:#666572;--accent:#2f5fd0;--on:#fff;--bad:#c9342b;--r:14px 9px 16px 8px;--bw:2px;--title:"Chalkboard SE","Comic Sans MS","Kaiti SC",KaiTi,cursive;--font:"Chalkboard SE","Comic Sans MS","Kaiti SC",KaiTi,"PingFang SC",sans-serif}
+*{box-sizing:border-box;margin:0}[hidden]{display:none!important}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer;border:var(--bw) solid var(--line);border-radius:var(--r);background:var(--card);padding:.5em .9em}
+.go{background:var(--accent);color:var(--on);border-color:var(--accent);font-weight:700}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}

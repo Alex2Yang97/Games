@@ -1,0 +1,17 @@
+{
+  "name": "tank-battle",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "多人坦克大战：电脑显示画面，手机当手柄，画风可切换",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/*.test.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "ws": "^8.23.4"
+  }
+}

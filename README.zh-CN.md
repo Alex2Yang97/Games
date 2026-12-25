@@ -10,6 +10,7 @@
 | [环球大富翁](monopoly/README.zh-CN.md) | 2–8 人的大富翁 |
 | [甩尾大奖赛](racing/README.zh-CN.md) | 最多 8 人的分屏赛车，手机当方向盘 |
 | [大乱斗](brawl/README.zh-CN.md) | 最多 8 人同屏的平台乱斗，手机当手柄 |
+| [坦克大战](tanks/README.zh-CN.md) | 最多 8 人同屏的坦克对战，手机当手柄，四种画风随时切换 |
 
 ## 开始
-打开游戏的文件夹，双击其中的 `Start ….command`，或在里面运行 `node server.js`。需要 Node 18 或更高版本。甩尾大奖赛和大乱斗还需要先运行一次 `npm install`，双击启动时会自动完成。
+打开游戏的文件夹，双击其中的 `Start ….command`，或在里面运行 `node server.js`。需要 Node 18 或更高版本。甩尾大奖赛、大乱斗和坦克大战还需要先运行一次 `npm install`，双击启动时会自动完成。
