@@ -120,7 +120,7 @@ async function keepAwake() { try { await navigator.wakeLock?.request('screen'); 
 function update(next) {
   const first = !S, prev = S; S = next;
   if (me && !mine()) { store.del('seat:' + code); me = null; toast(L('You left the table')); }
-  if (!prev || prev.step !== S.step) { bet = null; picks = S.hand?.phase === 'showdown' ? S.hand.pots.map((p) => (p.eligible.length === 1 ? [...p.eligible] : [])) : []; tag = ''; actingFor = null; }
+  if (!prev || prev.step !== S.step) { bet = null; picks = S.hand?.phase === 'showdown' ? S.hand.pots.map((p) => (p.eligible.length === 1 ? [...p.eligible] : [])) : []; tag = ''; actingFor = null; sure = false; }
   const fresh = S.events.filter((e) => e.id > lastEvent);
   lastEvent = S.events.at(-1)?.id || 0;
   const origins = first ? null : snapshotPlaces();
@@ -206,11 +206,12 @@ const wonLine = (r) => {
 };
 
 // ---- the tray: everything you can do right now ----
+let sure = false; // the first of two taps on Add a buy-in
 function tray(force) {
   const h = S.hand, m = mine(), l = h?.legal, host = isHost();
   const turnP = l && P(l.pid);
   const who = l && m ? (l.pid === m.id ? m.id : host && (turnP.phoneless || actingFor === l.pid) ? l.pid : null) : null;
-  const key = JSON.stringify([S.step, S.ended, m, host, who, actingFor, bet !== null, S.canDeal, S.canUndo, S.settings, S.players.length, S.hostId, picks, tag, S.online.includes(S.hostId), turnP?.name, hidden, h?.shown?.length]);
+  const key = JSON.stringify([S.step, S.ended, m, host, who, actingFor, bet !== null, S.canDeal, S.canUndo, S.settings, S.players.length, S.hostId, picks, tag, sure, S.online.includes(S.hostId), turnP?.name, hidden, h?.shown?.length]);
   if (key === trayKey && !force) return;
   trayKey = key;
   const T = $('#tray');
@@ -221,7 +222,7 @@ function tray(force) {
   const showB = h?.online && h.phase === 'done' && m && h.p[m.id] && !h.shown.includes(m.id) ? `<button class="btn" data-do="show">${L('Show my cards')}</button>` : '';
   const stack = (p, line) => {
     const own = hole && p.id === m.id;
-    return `<div class="mystack">${own ? `<button class="myhand ${h.p[m.id].folded ? 'folded' : ''}" data-do="peek" aria-label="${hidden ? L('Show my cards to me') : L('Hide my cards')}">${hole.map((c) => (hidden ? '<i class="card back"></i>' : card(c))).join('')}</button>` : pile(p.stack, 3, 7)}<div><strong>${main(p.stack)}${sub(p.stack)}</strong><span>${own ? made : ''}${line}</span></div>${undo}${showB}${m ? say : ''}</div>`;
+    return `<div class="mystack">${own ? `<button class="myhand ${h.p[m.id].folded ? 'folded' : ''}" data-do="peek" aria-label="${hidden ? L('Show my cards to me') : L('Hide my cards')}">${hole.map((c) => (hidden ? '<i class="card back"></i>' : card(c))).join('')}</button>` : pile(p.stack, 3, 7)}<div><strong>${main(p.stack)}${sub(p.stack)}</strong><span>${own ? made : ''}${line}${p.topup ? ' · ' + L('{n} after this hand', { n: signed(p.topup) }) : ''}</span></div>${undo}${showB}${m ? say : ''}</div>`;
   };
 
   if (S.ended) { T.innerHTML = `<div class="acts"><button class="big sun" data-sheet="results">${L('See final results')}</button>${host ? `<button class="big foldb" data-do="resume">${L('Resume game')}</button>` : ''}</div>`; return; }
@@ -236,9 +237,9 @@ function tray(force) {
   if (h?.phase === 'runout') { T.innerHTML = m ? stack(m, L('Showdown')) : `<h3>${L('Showdown')}</h3>`; return; }
   if (!live()) {
     if (!m) { T.innerHTML = `<div class="acts"><button class="big hot" data-do="joinnow">${L('Join this table')}</button></div>`; return; }
-    const broke = m.stack < S.settings.start && S.settings.rebuys, few = S.players.filter((p) => !p.gone).length < 2;
+    const few = S.players.filter((p) => !p.gone).length < 2;
     T.innerHTML = stack(m, m.out ? L('Sitting out') : h?.result.delta[m.id] ? L('{n} last hand', { n: signed(h.result.delta[m.id]) }) : L('Your stack')) + `<div class="acts">
-      ${m.out ? `<button class="big sun" data-do="in">${L('Deal me in')}</button>` : broke ? `<button class="big ${m.stack ? 'foldb' : 'sun'}" data-do="rebuy">${L('Rebuy')}<small>${short(S.settings.start)}</small></button>` : ''}
+      ${m.out ? `<button class="big sun" data-do="in">${L('Deal me in')}</button>` : S.settings.rebuys ? `<button class="big ${m.stack ? 'foldb' : 'sun'}" data-do="rebuy">${sure ? L('Tap again to add') : L('Add a buy-in')}<small>+${short(S.settings.start)}</small></button>` : ''}
       ${few ? `<button class="big hot" data-sheet="invite">${L('Invite players')}</button>` : `<button class="big hot" data-do="deal" ${S.canDeal ? '' : 'disabled'}>${h ? L('Deal next hand') : L('Deal first hand')}${S.canDeal ? '' : `<small>${L('Needs two players with chips')}</small>`}</button>`}</div>`;
     return;
   }
@@ -306,7 +307,8 @@ document.addEventListener('click', async (e) => {
     case 'peek': hidden = !hidden; Sound.play('card'); return render();
     case 'show': return send('show');
     case 'actfor': actingFor = l.pid; return tray();
-    case 'deal': case 'undo': case 'rebuy': case 'nudge': return send(d.do);
+    case 'rebuy': sure = !sure; tray(); return sure ? undefined : send('rebuy');
+    case 'deal': case 'undo': case 'nudge': return send(d.do);
     case 'award': return send('award', { winners: picks, tag });
     case 'in': return send('out', { out: false });
     case 'resume': return send('end', { ended: false });
@@ -332,8 +334,9 @@ function sheet(name) {
       <h3>${L('Hands played')}</h3>${[...S.history].reverse().map((r) => `<div class="hist"><b>${L('Hand {n}', { n: r.no })}${lang === 'zh' ? '：' : '.'}</b> ${esc(wonLine(r))}<small>${Object.entries(r.delta).filter(([, n]) => n).sort((a, b) => b[1] - a[1]).map(([id, n]) => `${esc(P(id).name)} ${signed(n)}`).join(lang === 'zh' ? '，' : ', ')}</small>${r.cards?.length || Object.keys(r.shown || {}).length ? `<div class="minis">${(r.cards || []).map((c) => card(c)).join('')}${Object.entries(r.shown || {}).map(([id, c]) => `<span>${esc(P(id).name)} ${c.map((x) => card(x)).join('')}</span>`).join('')}</div>` : ''}</div>`).join('') || `<p class="quiet">${L('The first hand will show up here.')}</p>`}
       ${host && !live() ? `<p><button class="btn ${S.ended ? 'sun' : 'hot'} wide" data-s="end">${S.ended ? L('Resume game') : L('Finish the game')}</button></p>` : ''}`,
     table: () => `${m ? `<div class="two"><button class="btn" data-s="${m.out ? 'in' : 'out'}">${m.out ? L('Deal me in') : L('Sit out next hand')}</button><button class="btn" data-s="leave">${confirmFor === 'leave' ? L('Tap again to leave') : L('Leave table')}</button></div>` : ''}
+      ${m && !S.ended && (S.settings.rebuys || host) ? `<h3>${L('Add chips')}</h3><div class="two">${S.settings.rebuys ? `<button class="btn sun" data-s="rebuy">${confirmFor === 'rebuy' ? L('Tap again to add') : L('Add a buy-in')} +${short(S.settings.start)}</button>` : ''}${host ? `<button class="btn sun" data-s="chipsall">${confirmFor === 'chipsall' ? L('Tap again to add') : L('One for everyone')} +${short(S.settings.start)}</button>` : ''}</div><p class="quiet">${L('During a hand, the chips arrive when it ends.')}</p>` : ''}
       ${m && !host && !S.online.includes(S.hostId) ? `<p><button class="btn sun wide" data-s="host">${L('The host is away. Take over')}</button></p>` : ''}
-      <h3>${L('Seats, clockwise')}</h3>${host ? `<p class="quiet">${L('Match this order to where people are sitting.')}</p>` : ''}${seats.map((p) => `<div class="row">${avatar(p.avatar)}<div><b>${esc(p.name)}</b><small>${[p.id === S.hostId && 'Host', p.id === S.button && 'Dealer', p.phoneless ? 'No phone' : !S.online.includes(p.id) && 'Disconnected', p.out && 'Sitting out'].filter(Boolean).map((x) => L(x)).join(lang === 'zh' ? '，' : ', ') || L('Playing')}</small></div><div class="n">${main(p.stack)}${sub(p.stack)}</div>${host ? `<div class="btns">${live() ? '' : `<button class="btn" data-s="up" data-p="${p.id}">${L('Up')}</button><button class="btn" data-s="down" data-p="${p.id}">${L('Down')}</button><button class="btn" data-s="button" data-p="${p.id}">${L('Dealer')}</button>`}<button class="btn" data-s="give" data-p="${p.id}">${L('Chips')}</button>${p.id !== m.id ? `${p.phoneless ? '' : `<button class="btn" data-s="host" data-p="${p.id}">${L('Host')}</button>`}<button class="btn" data-s="leave" data-p="${p.id}">${confirmFor === p.id ? L('Sure?') : L('Remove')}</button>` : ''}</div>` : ''}</div>${giving === p.id ? `<form id="giveform"><input id="giveamt" inputmode="text" aria-label="${L('Chips to add')}" value="${S.settings.start}"><p class="quiet">${L('Adds to their stack and buy-in. Use a minus to take chips back.')}</p><button class="btn sun wide">${L('Give to {name}', { name: esc(p.name) })}</button></form>` : ''}`).join('')}
+      <h3>${L('Seats, clockwise')}</h3>${host ? `<p class="quiet">${L('Match this order to where people are sitting.')}</p>` : ''}${seats.map((p) => `<div class="row">${avatar(p.avatar)}<div><b>${esc(p.name)}</b><small>${[p.id === S.hostId && 'Host', p.id === S.button && 'Dealer', p.phoneless ? 'No phone' : !S.online.includes(p.id) && 'Disconnected', p.out && 'Sitting out'].filter(Boolean).map((x) => L(x)).join(lang === 'zh' ? '，' : ', ') || L('Playing')}${p.topup ? ' · ' + L('{n} after this hand', { n: signed(p.topup) }) : ''}</small></div><div class="n">${main(p.stack)}${sub(p.stack)}</div>${host ? `<div class="btns">${live() ? '' : `<button class="btn" data-s="up" data-p="${p.id}">${L('Up')}</button><button class="btn" data-s="down" data-p="${p.id}">${L('Down')}</button><button class="btn" data-s="button" data-p="${p.id}">${L('Dealer')}</button>`}<button class="btn" data-s="give" data-p="${p.id}">${L('Chips')}</button>${p.id !== m.id ? `${p.phoneless ? '' : `<button class="btn" data-s="host" data-p="${p.id}">${L('Host')}</button>`}<button class="btn" data-s="leave" data-p="${p.id}">${confirmFor === p.id ? L('Sure?') : L('Remove')}</button>` : ''}</div>` : ''}</div>${giving === p.id ? `<form id="giveform"><input id="giveamt" inputmode="text" aria-label="${L('Chips to add')}" value="${S.settings.start}"><p class="quiet">${L('Adds to their stack and buy-in. Use a minus to take chips back.')}</p><button class="btn sun wide">${L('Give to {name}', { name: esc(p.name) })}</button></form>` : ''}`).join('')}
       ${rated() ? `<h3>${L('Show amounts as')}</h3><div class="three">${Object.keys(UNITS).map((k) => `<button class="btn ${k === unit ? 'sun' : ''}" data-unit="${k}" aria-pressed="${k === unit}">${UNITS[k]()}</button>`).join('')}</div>` : ''}
       ${host ? `<h3>${L('Who deals')}</h3><div class="two">${[['live', 'Real cards'], ['online', 'Deal cards online']].map(([k, n]) => `<button class="btn ${(k === 'online') === !!S.settings.online ? 'sun' : ''}" data-s="${k}" aria-pressed="${(k === 'online') === !!S.settings.online}">${L(n)}</button>`).join('')}</div><p class="quiet">${L('Changes start with the next hand.')}</p>` : ''}
       ${host ? `<h3>${L('Blinds and buy-in')}</h3><form id="setform"><div class="two">${[['sb', 'Small blind'], ['bb', 'Big blind'], ['ante', 'Ante'], ['start', 'Starting stack']].map(([k, n]) => `<label>${L(n)}<input id="s-${k}" inputmode="numeric" value="${S.settings[k]}"></label>`).join('')}</div><label class="tick"><input type="checkbox" id="s-rebuys" ${S.settings.rebuys ? 'checked' : ''}>${L('Players can rebuy themselves')}</label>${rateHtml('s', S.settings)}<button class="btn sun wide">${L('Save')}</button><p class="quiet">${L('Blind changes start with the next hand.')}</p></form>` : ''}
@@ -375,6 +378,7 @@ dlg.addEventListener('click', async (e) => {
   if (s === 'close') return closeSheet();
   if (s === 'give') { giving = giving === p ? null : p; return sheet('table'); }
   if (s === 'leave') { const k = p || 'leave'; if (confirmFor !== k) { confirmFor = k; return sheet('table'); } confirmFor = ''; if (await send('leave', p ? { pid: p } : {})) { if (!p) closeSheet(); } else sheet('table'); return; }
+  if (s === 'rebuy' || s === 'chipsall') { const go = confirmFor === s; confirmFor = go ? '' : s; sheet('table'); return go ? send(s) : undefined; }
   if (s === 'out' || s === 'in') return send('out', { out: s === 'out' });
   if (s === 'live' || s === 'online') return send('settings', { settings: { online: s === 'online' } });
   if (s === 'end') { closeSheet(); return send('end', { ended: !S.ended }); }
@@ -472,6 +476,7 @@ function play(e, origins) {
       for (const id of e.busted) splash(L('Busted'), L('{name} is out of chips', { name: P(id).name }), '', 1500);
       break;
     }
+    case 'topup': Sound.play('chip'); toast(L('{name}: {n} after this hand', { name: P(e.pid).name, n: signed(e.amount) })); break;
     case 'chips': Sound.play('chips'); fly(potAt(), seatAt(e.pid), Math.abs(e.amount), 6); toast(L(e.amount > 0 ? '{name} bought {n}' : '{name} gave back {n}', { name: P(e.pid).name, n: fmt(Math.abs(e.amount)) })); break;
     case 'join': case 'claim': Sound.play('pop'); toast(L(e.type === 'join' ? '{name} sat down' : '{name} is back', { name: P(e.pid).name })); break;
     case 'leave': if (e.pid !== me?.id) toast(L('{name} left', { name: P(e.pid).name })); break;

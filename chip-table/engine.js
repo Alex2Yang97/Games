@@ -77,7 +77,7 @@ function remember(t) {
   if (dealt(t)) return; // cards have been seen, so an online hand can't be rewound
   t.undo.push(JSON.stringify({
     hand: t.hand, handNo: t.handNo, button: t.button, nextButton: t.nextButton, hist: t.history.length,
-    chips: t.players.map((p) => [p.id, p.stack, p.buyin]),
+    chips: t.players.map((p) => [p.id, p.stack, p.buyin, p.topup]),
   }));
   if (t.undo.length > UNDO_LIMIT) t.undo.shift();
 }
@@ -87,7 +87,7 @@ function undo(t) {
   if (s.hand && t.hand?.no === s.hand.no && t.hand.cards) s.hand.cards = t.hand.cards.slice(0, BOARD[s.hand.street]); // keep the board people entered
   t.hand = s.hand; t.handNo = s.handNo; t.button = s.button; t.nextButton = s.nextButton;
   t.history.length = Math.min(t.history.length, s.hist);
-  for (const [id, stack, buyin] of s.chips) Object.assign(seat(t, id), { stack, buyin });
+  for (const [id, stack, buyin, topup] of s.chips) Object.assign(seat(t, id), { stack, buyin, topup: topup || 0 });
   t.step++;
   emit(t, 'undo');
 }
@@ -356,26 +356,31 @@ function finish(t, pots, tag) {
   noteCards(t);
   t.step++;
   emit(t, 'win', { won, tag, showdown, busted: h.order.filter((id) => seat(t, id).stack === 0) });
+  for (const p of t.players) if (p.topup) { p.stack += p.topup; p.buyin += p.topup; p.topup = 0; } // chips bought during the hand
 }
 
 // ---- between hands ----
-function giveChips(t, id, amount) {
-  const p = seat(t, id);
-  need(p, 'No such player');
-  need(!(running(t) && t.hand.p[id]), 'Wait until this hand is over');
+function giveChips(t, ids, amount) { // one player or a list. Stacks can't change mid-hand, so chips for someone in it wait in `topup`
+  const list = [].concat(ids).map((id) => seat(t, id)), waits = (p) => running(t) && !!t.hand.p[p.id];
+  need(list.length && list.every(Boolean), 'No such player');
   need(Number.isInteger(amount) && amount !== 0 && Math.abs(amount) <= 10000000, 'Enter a whole number of chips');
-  need(p.stack + amount >= 0, `${p.name} only has ${p.stack}`);
+  for (const p of list) {
+    need(!waits(p) || (p.topup || 0) + amount >= 0, 'Wait until this hand is over');
+    need(waits(p) || p.stack + amount >= 0, `${p.name} only has ${p.stack}`);
+  }
   remember(t);
-  p.stack += amount; p.buyin += amount;
-  t.step++;
-  emit(t, 'chips', { pid: id, amount });
+  for (const p of list) {
+    if (waits(p)) p.topup = (p.topup || 0) + amount; else { p.stack += amount; p.buyin += amount; }
+    emit(t, waits(p) ? 'topup' : 'chips', { pid: p.id, amount });
+  }
+  if (!running(t)) t.step++; // mid-hand, don't interrupt whoever is choosing a bet
 }
 
 function leave(t, id) {
   const p = seat(t, id);
   need(p && !p.gone, 'No such player');
   need(!inPlay(t, id), `${p.name} is still in this hand. Fold or finish it first`);
-  p.gone = true;
+  p.gone = true; p.topup = 0;
   if (t.hostId === id) t.hostId = (seated(t).find((o) => !o.phoneless) || seated(t)[0])?.id ?? null;
   emit(t, 'leave', { pid: id });
 }

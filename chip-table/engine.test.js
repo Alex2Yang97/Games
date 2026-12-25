@@ -177,3 +177,19 @@ test('money rate, and tables saved before it existed', () => {
   E.act(t, 'a', 'call'); E.act(t, 'b', 'check'); E.boardCard(t, 1, 'As'); E.setSettings(t, { sb: 2 }); A.equal(t.settings.rateMoney, 0);
   E.addPlayer(t, 'z', 'Zed', 1, true); A.throws(() => E.setSettings(t, { online: true }), /own phone/);
 });
+test('a buy-in added during a hand waits for it to end, and undo takes it back', () => {
+  const t = mk([1000, 1000, 1000]); E.startHand(t); const step = t.step, up = t.hand.turn;
+  E.giveChips(t, ['a', 'b', 'c'], 1000);
+  A.equal(t.step, step); A.equal(t.hand.turn, up); A.deepEqual(t.players.map((p) => p.topup), [1000, 1000, 1000]); A.equal(sum(t), 3000);
+  E.undo(t); A.deepEqual(t.players.map((p) => p.topup), [0, 0, 0]);
+  E.giveChips(t, 'a', 1000); A.throws(() => E.giveChips(t, 'a', -1500), /Wait/); E.giveChips(t, 'a', -400);
+  E.act(t, t.hand.turn, 'fold'); E.act(t, t.hand.turn, 'fold');
+  A.equal(sum(t), 3600); A.equal(E.seat(t, 'a').buyin, 1600); A.equal(E.seat(t, 'a').topup, 0);
+  A.equal(Object.values(t.hand.result.delta).reduce((x, y) => x + y), 0); A.equal(E.standings(t).reduce((n, r) => n + r.net, 0), 0);
+  E.undo(t); A.equal(E.seat(t, 'a').topup, 600); A.equal(sum(t), 3000);
+});
+test('an all-in player who buys in stays all in until the hand ends', () => {
+  const t = mk([1000, 1000, 50]); E.startHand(t);
+  while (t.hand.phase === 'bet' && E.seat(t, 'c').stack) { const l = E.legal(t); l.pid === 'c' ? (l.canRaise ? E.act(t, 'c', 'raise', l.maxTo) : E.act(t, 'c', 'call')) : E.act(t, l.pid, l.canCheck ? 'check' : 'call'); if (t.hand.phase === 'done') break; }
+  A.equal(E.seat(t, 'c').stack, 0); E.giveChips(t, 'c', 1000); A.equal(E.seat(t, 'c').stack, 0); A.notEqual(t.hand.turn, 'c');
+});

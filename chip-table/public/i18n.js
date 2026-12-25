@@ -19,7 +19,7 @@ const ZH = {
   Undo: '撤销', 'Say something': '说句话', 'See final results': '查看最终结果', 'Resume game': '继续牌局', 'Showdown. The players are choosing the winner.': '摊牌中，玩家正在选出赢家。',
   'Main pot': '主池', 'Side pot {i}': '边池{i}', 'Who won': '谁赢了', 'Tap the winner': '点选赢家', 'Split the pot': '平分底池', 'Push it to {name}': '底池归{name}', 'Push the pots': '分配底池',
   'Everyone will see this': '所有人都会看到', 'Tap two or more to split': '选两人以上即可平分', 'Join this table': '加入这张牌桌', '{n} last hand': '上一手 {n}', 'Your stack': '你的筹码',
-  'Deal me in': '重新加入', Rebuy: '补码', 'Invite players': '邀请玩家', 'Deal next hand': '发下一手', 'Deal first hand': '开始第一手', 'Needs two players with chips': '至少要两位有筹码的玩家',
+  'Deal me in': '重新加入', 'Add a buy-in': '加一手', 'Tap again to add': '再点一次确认', 'One for everyone': '每人加一手', 'Add chips': '加筹码', 'During a hand, the chips arrive when it ends.': '牌局进行中加的筹码，这一手结束后到账。', '{n} after this hand': '这手结束后 {n}', '{name}: {n} after this hand': '{name}：这手结束后 {n}', 'Invite players': '邀请玩家', 'Deal next hand': '发下一手', 'Deal first hand': '开始第一手', 'Needs two players with chips': '至少要两位有筹码的玩家',
   'Waiting for {name}': '等待{name}', "You're in from the next hand": '下一手开始加入', 'You folded': '你已弃牌', "You're all in": '你已全下', Nudge: '催一下', 'Act for': '代为操作',
   "{name}'s chips. You're acting for them": '{name}的筹码，由你代为操作', '{n} to call': '需跟注 {n}', 'Your turn': '轮到你了', Less: '减少', More: '增加', 'Raise to': '加注到', 'Add {n}': '加 {n}', Amount: '金额',
   Min: '最小', '½ pot': '½ 底池', Pot: '底池', Back: '返回', '{a} to {b}': '{a} 至 {b}', 'Raise to {n}': '加注到 {n}', 'Bet {n}': '下注 {n}',
@@ -62,7 +62,7 @@ const ZH = {
   'There is no pot to award': '现在没有底池可分配', 'Pick a winner for every pot': '请为每个底池选出赢家', "That player isn't in this pot": '该玩家不在这个底池中', 'No such player': '找不到该玩家', 'Wait until this hand is over': '请等这一手结束', 'Enter a whole number of chips': '请输入整数筹码',
   '{name} only has {n}': '{name}只有 {n}', '{name} is still in this hand. Fold or finish it first': '{name}还在这一手中，请先弃牌或打完', 'Change seats between hands': '请在两手之间调整座位',
   'Too many tables on this server': '服务器上的牌桌太多了', 'No table with that code': '找不到这个代码的牌桌', 'No such seat': '找不到该座位', '{name} is connected on another phone': '{name}正在另一部手机上', 'You are not seated at this table': '你不在这张牌桌上', 'Only the host can do that': '只有房主可以这样做',
-  'The table just moved on. Look again': '牌局刚有变化，请再看一下', 'Only the host can act for someone else': '只有房主可以代替别人操作', 'Rebuys are off for this game': '本局不允许补码', 'Rebuy once you are below the starting stack': '筹码低于起始数量才能补码', 'Change the dealer between hands': '请在两手之间更换庄家',
+  'The table just moved on. Look again': '牌局刚有变化，请再看一下', 'Only the host can act for someone else': '只有房主可以代替别人操作', 'Rebuys are off for this game': '本局不允许补码', 'Change the dealer between hands': '请在两手之间更换庄家',
   'That player is not in the next hand': '该玩家不参加下一手', 'The host is still here': '房主还在', 'Nobody is up': '现在没有轮到任何人', 'Bad request': '请求无效', 'Something went wrong on the table server': '牌桌服务器出错了', 'Not found': '找不到页面',
 };
 

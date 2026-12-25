@@ -102,8 +102,9 @@ function handle(b) {
     case 'card': E.boardCard(t, b.no, b.card, Number(b.index)); break;
     case 'show': E.show(t, me.id); break;
     case 'undo': hostOnly(); fresh(); E.undo(t); break;
-    case 'rebuy': E.need(t.settings.rebuys, 'Rebuys are off for this game'); E.need(me.stack < t.settings.start, 'Rebuy once you are below the starting stack'); E.giveChips(t, me.id, t.settings.start); break;
+    case 'rebuy': E.need(t.settings.rebuys, 'Rebuys are off for this game'); E.giveChips(t, me.id, t.settings.start); break;
     case 'chips': hostOnly(); E.giveChips(t, b.pid, Number(b.amount)); break;
+    case 'chipsall': hostOnly(); E.giveChips(t, E.seated(t).map((p) => p.id), t.settings.start); break;
     case 'settings': hostOnly(); { const was = t.settings.online; E.setSettings(t, b.settings || {}); E.emit(t, 'settings', was === t.settings.online ? {} : { online: t.settings.online }); break; }
     case 'move': hostOnly(); E.moveSeat(t, b.pid, b.dir); break;
     case 'button': hostOnly(); E.need(!E.running(t), 'Change the dealer between hands'); E.need(E.seated(t).some((p) => p.id === b.pid && !p.out && p.stack > 0), 'That player is not in the next hand'); t.nextButton = b.pid; break;
