@@ -1,0 +1,4 @@
+:root{--bg:#150f26;--card:#251c3f;--line:#4a3d70;--text:#f5efff;--dim:#b7abd3;--accent:#ffe08a;--on:#211633;--bad:#e2375f;--font:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;--title:ui-rounded,"SF Pro Rounded","PingFang SC","Microsoft YaHei",system-ui,sans-serif;color-scheme:dark}
+*{box-sizing:border-box;margin:0}[hidden]{display:none!important}
+button,input,select{font:inherit;color:inherit}button{border:2px solid var(--line);background:var(--card);border-radius:12px;padding:.45em 1em;cursor:pointer;font-weight:600}button:hover{border-color:var(--dim)}button.go{background:var(--accent);border-color:var(--accent);color:var(--on);font-weight:800}
+:focus-visible{outline:3px solid #8ff0ff;outline-offset:2px}

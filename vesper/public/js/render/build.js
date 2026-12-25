@@ -1,0 +1,115 @@
+// 建筑网格生成器。不依赖 three，主线程和 Worker 共用。
+import { rng, lerp } from '../sim/rng.js';
+import { masses, STYLE } from '../sim/world.js';
+
+// 20 以上是细节材质
+export const MAT = { ROOF: 20, PAINT: 21, METAL: 22, SIGN: 23, CONC: 24, RAIL: 25, TILE: 26, CLOTH: 27, WOOD: 28, HEDGE: 29, LIGHT: 30, GLASS: 31, CORR: 32 };
+const PAL = {
+  0: [[70, 104, 122], [58, 84, 104], [88, 112, 116], [46, 66, 92], [96, 108, 124], [62, 98, 96]],
+  1: [[198, 184, 160], [176, 166, 150], [210, 200, 184], [158, 150, 142], [188, 168, 138]],
+  2: [[152, 82, 60], [128, 70, 54], [168, 104, 74], [110, 66, 56], [178, 132, 100], [136, 92, 78]],
+  3: [[214, 202, 182], [188, 148, 116], [168, 178, 176], [222, 186, 142], [150, 162, 172], [206, 160, 140], [226, 216, 200]],
+  4: [[176, 94, 72], [92, 128, 122], [204, 162, 96], [108, 112, 140], [190, 176, 154], [140, 78, 82], [80, 104, 92]],
+  5: [[226, 218, 204], [180, 196, 200], [214, 188, 150], [156, 172, 150], [202, 160, 140], [236, 230, 222], [128, 146, 164]],
+  6: [[136, 148, 152], [92, 116, 132], [160, 112, 84], [170, 166, 150], [104, 128, 112]],
+  7: [[216, 214, 208], [120, 118, 116], [184, 172, 158], [92, 96, 104], [230, 226, 218]],
+  8: [[92, 128, 140]], 9: [[62, 54, 72]],
+};
+const ROOFC = [[96, 66, 58], [74, 76, 84], [120, 78, 56], [86, 94, 90], [142, 92, 66]];
+
+export class Emit {
+  constructor() { this.P = []; this.N = []; this.F = []; this.G = []; this.C = []; this.I = []; this.n = 0; }
+  at(x, y, z, rot) { this.ox = x; this.oy = y; this.oz = z; this.c = Math.cos(rot); this.s = Math.sin(rot); }
+  v(x, y, z, nx, ny, nz, f, g, col) {
+    const { c, s } = this; this.P.push(this.ox + x * c + z * s, this.oy + y, this.oz - x * s + z * c); this.N.push((nx * c + nz * s) * 127, ny * 127, (-nx * s + nz * c) * 127, 0); this.F.push(f[0], f[1], f[2], f[3]); this.G.push(g[0], g[1], g[2], g[3]); this.C.push(col[0], col[1], col[2], 255); return this.n++;
+  }
+  quad(a, b, c, d, n, fa, fb, fc, fd, g, col) { const i = this.v(...a, ...n, fa, g, col); this.v(...b, ...n, fb, g, col); this.v(...c, ...n, fc, g, col); this.v(...d, ...n, fd, g, col); this.I.push(i, i + 1, i + 2, i, i + 2, i + 3); }
+  // 四面墙：从正面开始绕一圈，u 是沿墙米数
+  walls(x, z, w, d, y0, y1, g, col, vBase = 0, Ht = y1) {
+    const a = w / 2, b = d / 2;
+    for (const [p, q, n, W] of [[[x - a, z + b], [x + a, z + b], [0, 0, 1], w], [[x + a, z + b], [x + a, z - b], [1, 0, 0], d], [[x + a, z - b], [x - a, z - b], [0, 0, -1], w], [[x - a, z - b], [x - a, z + b], [-1, 0, 0], d]])
+      this.quad([p[0], y0, p[1]], [q[0], y0, q[1]], [q[0], y1, q[1]], [p[0], y1, p[1]], n, [0, y0 - vBase, W, Ht], [W, y0 - vBase, W, Ht], [W, y1 - vBase, W, Ht], [0, y1 - vBase, W, Ht], g, col);
+  }
+  top(x, z, w, d, y, g, col, down) { const a = w / 2, b = d / 2, P = [[x - a, y, z + b], [x + a, y, z + b], [x + a, y, z - b], [x - a, y, z - b]]; if (down) P.reverse(); const f = (p) => [p[0], p[2], w, d]; this.quad(...P, [0, down ? -1 : 1, 0], ...P.map(f), g, col); }
+  box(x, y, z, w, h, d, m, col, under = false, e = 0) { const g = [m, 0.5, 1, e]; this.walls(x, z, w, d, y, y + h, g, col, y, h); this.top(x, z, w, d, y + h, g, col); if (under) this.top(x, z, w, d, y, g, col, true); }
+  gable(x, z, w, d, y, h, over, g, col, wall) { // 双坡屋顶，屋脊沿 X
+    const a = w / 2 + over, b = d / 2 + over, y0 = y - over * h / (d / 2), l = Math.hypot(h, d / 2), ny = d / 2 / l, nz = h / l, sl = Math.hypot(b, y + h - y0), T = 0.18;
+    this.quad([x - a, y0, z + b], [x + a, y0, z + b], [x + a, y + h, z], [x - a, y + h, z], [0, ny, nz], [0, 0, 1, 1], [2 * a, 0, 1, 1], [2 * a, sl, 1, 1], [0, sl, 1, 1], g, col);
+    this.quad([x + a, y0, z - b], [x - a, y0, z - b], [x - a, y + h, z], [x + a, y + h, z], [0, ny, -nz], [0, 0, 1, 1], [2 * a, 0, 1, 1], [2 * a, sl, 1, 1], [0, sl, 1, 1], g, col);
+    const e = [MAT.PAINT, 0.5, 1, 0], white = [205, 200, 190];
+    for (const s of [1, -1]) { this.quad([x - a * s, y0 - T, z + b * s], [x + a * s, y0 - T, z + b * s], [x + a * s, y0, z + b * s], [x - a * s, y0, z + b * s], [0, 0, s], [0, 0, 1, 1], [1, 0, 1, 1], [1, 1, 1, 1], [0, 1, 1, 1], e, white); for (const q of [1, -1]) this.quad([x + a * s, y0 - T, z + b * q], [x + a * s, y + h - T, z], [x + a * s, y + h, z], [x + a * s, y0, z + b * q], [s, 0, 0], [0, 0, 1, 1], [1, 0, 1, 1], [1, 1, 1, 1], [0, 1, 1, 1], e, white); }
+    for (const s of [1, -1]) { const X = x + w / 2 * s, i = this.v(X, y, z + d / 2, s, 0, 0, [0, 0, d, h], wall.g, wall.c); this.v(X, y, z - d / 2, s, 0, 0, [d, 0, d, h], wall.g, wall.c); this.v(X, y + h, z, s, 0, 0, [d / 2, h, d, h], wall.g, wall.c); if (s > 0) this.I.push(i, i + 1, i + 2); else this.I.push(i, i + 2, i + 1); }
+  }
+  out() { const o = { P: new Float32Array(this.P), N: new Int8Array(this.N), F: new Float32Array(this.F), G: new Float32Array(this.G), C: new Uint8Array(this.C), I: new Uint32Array(this.I) }; return o; }
+}
+
+export function look(b) { // 每栋楼固定的颜色和层高
+  const r = rng(b.seed ^ 0x5bd1), p = PAL[b.style] || PAL[1], base = r.pick(p), k = r.range(0.88, 1.1), col = base.map((c) => Math.min(250, c * k));
+  if (b.kind === 'garage') return { col: [214, 120, 48], fh: 3.6, gf: 5, sd: r() }; if (b.kind === 'hospital') return { col: [232, 236, 238], fh: 3.8, gf: 4.6, sd: r() }; if (b.kind === 'police') return { col: [170, 178, 190], fh: 3.8, gf: 5, sd: r() };
+  const fh = [3.9, 3.6, 3.3, 3.1, 3.2, 2.9, 6, 3.7, 4.2, 4][b.style], shop = b.zone !== 'hill' && b.zone !== 'rural' && b.style !== STYLE.HOUSE && b.style !== STYLE.SHED && b.style !== STYLE.PLAIN;
+  return { col, fh, gf: shop ? (b.h > 45 ? 5.6 : 4.3) : 0, sd: r(), roof: r.pick(ROOFC) };
+}
+export function emitMass(E, b) { // 体块：全城常驻
+  const L = look(b), M = masses(b); E.at(b.x, b.y, b.z, b.rot);
+  M.forEach(([x, z, w, d, y0, y1], i) => {
+    const low = y0 === 0, crown = b.h > 60 && i === M.length - 1 && w < 14, st = crown ? MAT.METAL : b.style, g = [st, L.sd, L.fh, low ? L.gf : 0], bot = low ? -5 : y0;
+    if (b.style === STYLE.HOUSE) { E.walls(x, z, w, d, bot, y1, [i ? MAT.PAINT : st, L.sd, L.fh, 0], L.col, 0, y1); if (i) E.top(x, z, w, d, y1, [MAT.ROOF, 0, 1, 0], [120, 118, 112]); else E.gable(x, z, w, d, y1, Math.min(w, d) * 0.32, 0.5, [MAT.TILE, 0, 1, 0], L.roof, { g: [MAT.PAINT, L.sd, L.fh, 0], c: L.col }); return; }
+    if (b.style === STYLE.SHED && !b.kind) { E.walls(x, z, w, d, bot, y1, g, L.col, 0, y1); if (L.sd < 0.6) E.gable(x, z, w, d, y1, 2.4, 0.3, [MAT.CORR, 0, 1, 0], [120, 124, 126], { g: [MAT.CORR, L.sd, L.fh, 0], c: L.col }); else E.top(x, z, w, d, y1, [MAT.ROOF, 0, 1, 0], [130, 128, 122]); return; }
+    const pr = crown ? 0 : b.h > 45 ? 1.3 : 0.9; E.walls(x, z, w, d, bot, y1 + pr, g, L.col, 0, y1);
+    if (pr) { const t = 0.35, c = L.col.map((v) => v * 0.8), iw = w - t * 2, id = d - t * 2; E.top(x, z, iw, id, y1, [MAT.ROOF, L.sd, 1, 0], [128, 126, 120]); // 女儿墙
+      for (const [px, pz, pw, pd] of [[x, z + d / 2 - t / 2, w, t], [x, z - d / 2 + t / 2, w, t], [x - w / 2 + t / 2, z, t, id], [x + w / 2 - t / 2, z, t, id]]) E.top(px, pz, pw, pd, y1 + pr, [MAT.CONC, 0, 1, 0], c);
+      const a = iw / 2, q = id / 2, gg = [MAT.CONC, 0, 1, 0]; for (const [p, r, n] of [[[x + a, z + q], [x - a, z + q], [0, 0, -1]], [[x - a, z - q], [x + a, z - q], [0, 0, 1]], [[x + a, z - q], [x + a, z + q], [-1, 0, 0]], [[x - a, z + q], [x - a, z - q], [1, 0, 0]]]) E.quad([p[0], y1, p[1]], [r[0], y1, r[1]], [r[0], y1 + pr, r[1]], [p[0], y1 + pr, p[1]], n, [0, 0, 1, 1], [1, 0, 1, 1], [1, 1, 1, 1], [0, 1, 1, 1], gg, c);
+    } else E.top(x, z, w, d, y1, [MAT.METAL, 0, 1, 0], L.col);
+  });
+  if (b.kind === 'spire') { // 暮塔：竖肋和天线
+    for (const [k, t0, t1] of [[1, 0, 34], [0.86, 34, 92], [0.72, 92, 152], [0.56, 152, 204], [0.38, 204, 238]]) for (const s of [-1, 1]) for (const q of [-0.42, -0.14, 0.14, 0.42]) { E.box(q * b.w * k, t0, s * (b.d * k / 2 + 0.3), 0.7, t1 - t0 + 2, 0.8, MAT.METAL, [206, 176, 120]); E.box(s * (b.w * k / 2 + 0.3), t0, q * b.d * k, 0.8, t1 - t0 + 2, 0.7, MAT.METAL, [206, 176, 120]); }
+    E.box(0, 256, 0, 2.2, 26, 2.2, MAT.METAL, [214, 186, 130]); E.box(0, 282, 0, 0.8, 20, 0.8, MAT.LIGHT, [255, 90, 60], false, 2); for (const y of [34, 92, 152, 204, 238]) { const k = { 34: 1, 92: 0.86, 152: 0.72, 204: 0.56, 238: 0.38 }[y]; E.box(0, y - 0.8, 0, b.w * k + 1, 0.8, b.d * k + 1, MAT.LIGHT, [255, 190, 110], false, 1.2); }
+  } else if (b.h > 110) E.box(0, b.h, 0, 0.5, 16, 0.5, MAT.METAL, [150, 150, 155]);
+}
+
+export function emitDetail(E, b, lamps) { // 近景细节
+  const r = rng(b.seed ^ 0x9e37), L = look(b), M = masses(b), { style: st } = b, dark = L.col.map((c) => c * 0.62), lite = L.col.map((c) => Math.min(255, c * 1.14)), W = b.w, D = b.d, H = M[0][5]; E.at(b.x, b.y, b.z, b.rot);
+  const front = D / 2, wx = (lx, lz) => [b.x + lx * E.c + lz * E.s, b.z - lx * E.s + lz * E.c];
+  const roofStuff = (x, z, w, d, y) => { // 屋顶设备
+    const n = Math.min(7, 1 + Math.floor(w * d / 90)); for (let i = 0; i < n; i++) { const a = r.range(-0.36, 0.36) * w, q = r.range(-0.36, 0.36) * d, t = r(); if (t < 0.6) { const s = r.range(1, 2.2); E.box(x + a, y, z + q, s * 1.3, s * 0.8, s, MAT.METAL, [168, 170, 170]); E.box(x + a, y + s * 0.8, z + q, s * 0.7, 0.12, s * 0.7, MAT.PAINT, [50, 52, 54]); } else if (t < 0.8) E.box(x + a, y, z + q, 2.8, 2.5, 3.2, MAT.CONC, dark); else { E.box(x + a, y, z + q, 0.4, 1.1, 0.4, MAT.METAL, [150, 150, 150]); E.box(x + a, y + 1.1, z + q, 0.6, 0.2, 0.6, MAT.METAL, [130, 130, 130]); } }
+    if (y > 12 && y < 40 && r.chance(0.28)) { const a = w * 0.22, q = -d * 0.2; for (const i of [-1, 1]) for (const j of [-1, 1]) E.box(x + a + i, y, z + q + j, 0.16, 2.2, 0.16, MAT.METAL, [90, 80, 72]); E.box(x + a, y + 2.2, z + q, 2.7, 2.6, 2.7, MAT.WOOD, [120, 84, 58]); E.gable(x + a, z + q, 2.8, 2.8, y + 4.8, 0.8, 0.1, [MAT.METAL, 0, 1, 0], [90, 92, 94], { g: [MAT.METAL, 0, 1, 0], c: [90, 92, 94] }); }
+  };
+  if (st === STYLE.HOUSE) {
+    const y = 0.35; E.box(0, 0, front + 0.9, Math.min(4.4, W * 0.45), y, 1.9, MAT.CONC, [170, 165, 156]); E.box(0, y, front + 0.04, 1.1, 2.2, 0.1, MAT.WOOD, r.pick([[120, 50, 40], [50, 80, 90], [90, 66, 46], [40, 60, 48]])); for (const s of [-1, 1]) E.box(s * Math.min(2, W * 0.2), y, front + 1.7, 0.16, 2.5, 0.16, MAT.PAINT, [226, 222, 212]); E.box(0, y + 2.5, front + 0.95, Math.min(4.8, W * 0.5), 0.18, 2.1, MAT.TILE, L.roof, true);
+    E.box(0.8, y + 2.1, front + 0.12, 0.16, 0.24, 0.14, MAT.LIGHT, [255, 196, 120], false, 1.6); const l = wx(0.8, front + 1.4); lamps.push(l[0], b.y, l[1], 6, 0.5, 0.33, 0.16);
+    if (r.chance(0.6)) { const x = (r.chance(0.5) ? 1 : -1) * W * 0.3; E.box(x, H, -D * 0.18, 0.9, Math.min(W, D) * 0.32 + 0.9, 0.7, MAT.PAINT, [140, 88, 70]); }
+    if (r.chance(0.7)) { const z = front + 4.6; for (const s of [-1, 1]) { const len = W * 0.5 + 1; E.box(s * (len / 2 + 1.1), 0, z, len, r.range(0.7, 1), 0.7, MAT.HEDGE, [62, 92, 44]); } } else for (let x = -W * 0.7; x <= W * 0.7; x += 0.34) if (Math.abs(x) > 1.1) E.box(x, 0, front + 4.6, 0.1, 0.85, 0.05, MAT.PAINT, [222, 220, 212]);
+    if (r.chance(0.35)) { E.box(-W * 0.2, 0.02, -D / 2 - 4.4, 6.2, 0.14, 3.8, MAT.CONC, [186, 182, 172]); E.box(-W * 0.2, 0.1, -D / 2 - 4.4, 5.4, 0.09, 3, MAT.GLASS, [70, 170, 190]); } return;
+  }
+  if (st === STYLE.SHED) {
+    const n = Math.max(1, Math.floor(W / 11)); for (let i = 0; i < n; i++) { const x = (i + 0.5) / n * W - W / 2; E.box(x, 0, front + 0.05, 4.4, 4.2, 0.12, MAT.CORR, b.kind ? [70, 76, 82] : r.pick([[150, 156, 158], [96, 116, 126], [160, 96, 60]])); E.box(x, 4.3, front + 0.9, 5, 0.12, 1.8, MAT.METAL, [120, 124, 126], true); E.box(x, 4.7, front + 0.3, 0.5, 0.25, 0.5, MAT.LIGHT, [255, 214, 160], false, 1.5); const l = wx(x, front + 3); lamps.push(l[0], b.y, l[1], 10, 0.9, 0.7, 0.45); }
+    if (!b.kind) return;
+  }
+  if (L.gf) { // 沿街店面：雨棚、招牌、灯箱
+    const g = L.gf, tall = b.h > 45, n = Math.max(1, Math.round(W / (tall ? 14 : 7))), w = W / n; E.box(0, g - 0.42, front + 0.12, W + 0.2, 0.42, 0.3, MAT.CONC, dark, true);
+    for (let i = 0; i < n; i++) {
+      const x = (i + 0.5) * w - W / 2; if (tall) { if (i === n >> 1) { E.box(x, g - 1.4, front + 1.7, 7, 0.3, 3.4, MAT.METAL, [60, 62, 66], true); E.box(x, g - 1.46, front + 1.7, 6.4, 0.06, 2.9, MAT.LIGHT, [255, 226, 180], true, 1.1); const l = wx(x, front + 2.4); lamps.push(l[0], b.y, l[1], 11, 1.1, 0.8, 0.5); } continue; }
+      const id = r.int(32), c = r.pick([[158, 54, 46], [38, 92, 96], [196, 142, 60], [46, 62, 104], [70, 100, 62], [190, 184, 170]]), sw = Math.min(w * 0.86, 6), sh = sw / 5.2;
+      if (r.chance(0.72)) { const y = g - 0.75 - 0.35, a = x - w * 0.42, q = x + w * 0.42, z0 = front + 0.05, z1 = front + 1.35, gg = [MAT.CLOTH, id / 32, 1, 0], f = (u, v) => [u, v, 1, 1]; E.quad([a, y - 0.55, z1], [q, y - 0.55, z1], [q, y, z0], [a, y, z0], [0, 0.92, 0.39], f(a, 0), f(q, 0), f(q, 1), f(a, 1), gg, c); E.quad([a, y - 0.85, z1], [q, y - 0.85, z1], [q, y - 0.55, z1], [a, y - 0.55, z1], [0, 0, 1], f(a, 0), f(q, 0), f(q, 0.4), f(a, 0.4), gg, c); E.quad([q, y - 0.56, z1], [a, y - 0.56, z1], [a, y - 0.01, z0], [q, y - 0.01, z0], [0, -0.92, -0.39], f(a, 0), f(q, 0), f(q, 1), f(a, 1), gg, c.map((v) => v * 0.5)); }
+      const u0 = (id % 4) / 4, v0 = Math.floor(id / 4) / 16, y = g + 0.05, z = front + 0.2; E.box(x, y - 0.06, front + 0.09, sw + 0.16, sh + 0.12, 0.18, MAT.PAINT, [26, 26, 30], true); E.quad([x - sw / 2, y, z], [x + sw / 2, y, z], [x + sw / 2, y + sh, z], [x - sw / 2, y + sh, z], [0, 0, 1], [u0, v0, 1, 1], [u0 + 0.25, v0, 1, 1], [u0 + 0.25, v0 + 1 / 16, 1, 1], [u0, v0 + 1 / 16, 1, 1], [MAT.SIGN, r(), 1, 1.5], [255, 255, 255]);
+      const l = wx(x, front + 1.8), gl = r.pick([[1.1, 0.72, 0.4], [1, 0.62, 0.34], [0.75, 0.85, 0.9]]); lamps.push(l[0], b.y, l[1], 6.5, gl[0] * 0.7, gl[1] * 0.7, gl[2] * 0.7);
+    }
+    const old = b.zone === 'old'; if (!tall && b.h > 8.5 && r.chance(old ? 0.8 : 0.25)) { // 竖招牌
+      const id = r.int(32), s = r.chance(0.5) ? 1 : -1, h = Math.min(b.h - g - 1.2, r.range(3.4, 5.2)), w2 = h / 4.4, x = s * (W / 2 - 0.3), z = front + 0.25 + w2 / 2, y = g + 0.9, u0 = (id % 16) / 16, v0 = 0.5 + (id >> 4) / 4; E.box(x, y - 0.08, z, 0.2, h + 0.16, w2 + 0.16, MAT.PAINT, [24, 24, 28], true);
+      for (const q of [1, -1]) { const X = x + q * 0.115, a = q > 0 ? 1 : -1; E.quad([X, y, z + a * w2 / 2], [X, y, z - a * w2 / 2], [X, y + h, z - a * w2 / 2], [X, y + h, z + a * w2 / 2], [q, 0, 0], [u0, v0, 1, 1], [u0 + 1 / 16, v0, 1, 1], [u0 + 1 / 16, v0 + 0.25, 1, 1], [u0, v0 + 0.25, 1, 1], [MAT.SIGN, r(), 1, 2.1], [255, 255, 255]); }
+      const neon = [[1.5, 0.25, 0.45], [0.2, 0.95, 1.3], [1.4, 0.75, 0.2], [0.75, 0.35, 1.5], [0.3, 1.2, 0.6]][id % 5], l = wx(x, z + 1.4); lamps.push(l[0], b.y, l[1], 9, neon[0] * 0.8, neon[1] * 0.8, neon[2] * 0.8);
+    }
+  }
+  if (b.kind && b.kind !== 'spire') { const c = { garage: [255, 140, 40], arms: [255, 80, 60], home: [255, 210, 120], hospital: [80, 255, 170], police: [80, 140, 255], diner: [255, 90, 140], club: [220, 70, 255] }[b.kind] || [255, 255, 255]; E.box(0, Math.min(H, 9) - 0.3, front + 0.2, W * 0.8, 0.14, 0.14, MAT.LIGHT, c, true, 2.6); for (const s of [-1, 1]) E.box(s * W * 0.4, 0, front + 0.2, 0.14, Math.min(H, 9) - 0.3, 0.14, MAT.LIGHT, c, false, 2.6); const l = wx(0, front + 3); lamps.push(l[0], b.y, l[1], 13, c[0] / 190, c[1] / 190, c[2] / 190); }
+  const fl0 = L.gf || 0.4, nF = Math.floor((H - fl0) / L.fh), nx = Math.max(1, Math.floor(W / (st === STYLE.FLATS ? 3.4 : st === STYLE.BRICK ? 2.6 : 2.4))), cw = W / nx;
+  if (st === STYLE.FLATS) { // 阳台
+    const mode = r.int(3); for (let f = mode === 2 ? 1 : 0; f < Math.min(nF, 16); f++) for (let i = 0; i < nx; i++) { if (mode === 1 ? i % 2 : mode === 2 ? (i + f) % 3 === 0 : false) continue; const x = (i + 0.5) * cw - W / 2, y = fl0 + f * L.fh; E.box(x, y - 0.06, front + 0.6, cw * 0.92, 0.16, 1.2, MAT.CONC, lite, true); E.box(x, y + 0.12, front + 1.17, cw * 0.9, 0.9, 0.05, MAT.RAIL, [110, 140, 146]); E.box(x, y + 1.02, front + 1.17, cw * 0.92, 0.05, 0.08, MAT.METAL, [70, 72, 74]); if (r.chance(0.16)) E.box(x + cw * 0.25, y + 0.1, front + 0.8, 0.5, r.range(0.5, 0.9), 0.4, MAT.HEDGE, [66, 104, 48]); }
+  } else if (st === STYLE.STONE) { for (let f = 1; f < Math.min(nF, 14); f += 3) E.box(0, fl0 + f * L.fh - 0.12, 0, W + 0.36, 0.24, D + 0.36, MAT.CONC, lite, true); E.box(0, H - 0.1, 0, W + 0.9, 0.55, D + 0.9, MAT.CONC, lite, true); if (b.h < 45) for (let i = 0; i <= nx; i += 2) E.box(i * cw - W / 2, fl0, front + 0.12, 0.42, H - fl0, 0.3, MAT.CONC, lite); }
+  else if (st === STYLE.BRICK || st === STYLE.SHOP) {
+    E.box(0, H + 0.55, 0, W + 0.6, 0.35, D + 0.6, MAT.CONC, lite, true); for (let f = 0; f < Math.min(nF, 9); f++) for (let i = 0; i < nx; i++) { const x = (i + 0.5) * cw - W / 2, y = fl0 + f * L.fh; E.box(x, y + L.fh * 0.22, front + 0.08, cw * 0.56, 0.1, 0.22, MAT.CONC, lite, true); if (r.chance(b.zone === 'old' ? 0.34 : 0.14)) { E.box(x, y + L.fh * 0.25, front + 0.3, 0.8, 0.5, 0.5, MAT.METAL, [186, 184, 176], true); } }
+    if (H > 11 && r.chance(0.5)) { const x = (r.chance(0.5) ? 1 : -1) * W * 0.24; for (let f = 0; f < Math.min(nF, 8); f++) { const y = fl0 + f * L.fh + 0.3; E.box(x, y, front + 0.6, 3, 0.06, 1, MAT.METAL, [52, 50, 50], true); E.box(x, y + 0.9, front + 1.08, 3, 0.05, 0.05, MAT.METAL, [52, 50, 50]); E.box(x, y + 0.45, front + 1.08, 3, 0.04, 0.04, MAT.METAL, [52, 50, 50]); for (const s of [-1.48, 0, 1.48]) E.box(x + s, y, front + 1.08, 0.05, 0.95, 0.05, MAT.METAL, [52, 50, 50]); for (let k = 0; k < 8; k++) E.box(x - 1 + k * 0.26, y + k * L.fh / 8, front + 0.55, 0.26, 0.04, 0.55, MAT.METAL, [58, 56, 56], true); } } // 消防梯
+    if (r.chance(0.6)) E.box(W / 2 - 0.35, 0, front + 0.1, 0.12, H, 0.12, MAT.METAL, [96, 92, 88]);
+  } else if (st === STYLE.MODERN && b.h < 60) { for (let f = 0; f < Math.min(nF, 12); f++) E.box(0, fl0 + f * L.fh - 0.1, 0.25, W + 0.5, 0.24, D + 0.8, MAT.CONC, lite, true); }
+  else if (st === STYLE.GLASS && b.h < 220) { const n = Math.max(2, Math.floor(W / 6)); for (let i = 0; i <= n; i++) E.box(i / n * W - W / 2, 0, front + 0.1, 0.22, H, 0.3, MAT.METAL, [150, 156, 160]); }
+  for (const m of M) if (m[5] < 90) roofStuff(m[0], m[1], m[2] * 0.9, m[3] * 0.9, m[5]);
+}

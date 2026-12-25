@@ -1,0 +1,31 @@
+// 键盘、鼠标、手柄。每帧开头读取一次，当帧就进入模拟，不排队。
+import { blankInput } from '../sim/game.js';
+import { clamp } from '../sim/rng.js';
+const dz = (v, d = 0.14) => (Math.abs(v) < d ? 0 : (v - Math.sign(v) * d) / (1 - d));
+export class Input {
+  constructor(canvas, set) {
+    this.c = canvas; this.set = set; this.k = new Set(); this.hit = new Set(); this.dx = this.dy = 0; this.wheel = 0; this.b = 0; this.bh = 0; this.I = blankInput(); this.steer = 0; this.on = false; this.pad = null; this.pb = []; this.lookT = 9; this.last = 'key';
+    addEventListener('keydown', (e) => { if (!this.on) return; if (['Tab', 'Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'F1', 'F3'].includes(e.code) || ((e.ctrlKey || e.altKey) && !e.metaKey)) e.preventDefault(); if (e.metaKey) return; if (!e.repeat) this.hit.add(e.code); this.k.add(e.code); this.last = 'key'; });
+    addEventListener('keyup', (e) => { this.k.delete(e.code); if (e.key === 'Meta') this.k.clear(); }); addEventListener('blur', () => this.release());
+    addEventListener('mousemove', (e) => { if (this.locked || this.free && this.on) { this.dx += clamp(e.movementX, -400, 400); this.dy += clamp(e.movementY, -400, 400); } });
+    addEventListener('mousedown', (e) => { if (!this.on || !(this.locked || this.free)) return; this.b |= 1 << e.button; this.bh |= 1 << e.button; this.last = 'key'; }); addEventListener('mouseup', (e) => { this.b &= ~(1 << e.button); }); addEventListener('wheel', (e) => { if (this.on && (this.locked || this.free)) this.wheel += Math.sign(e.deltaY); }, { passive: true }); addEventListener('contextmenu', (e) => { if (this.on || e.target === canvas) e.preventDefault(); });
+  }
+  // 有的环境锁不住鼠标：free 为真时直接用鼠标移动量转视角
+  get locked() { return document.pointerLockElement === this.c; }
+  // 刚按过 Esc 时浏览器会短暂拒绝锁定，那只是暂时的；只有确实不支持才标记 noLock
+  async lock() { if (this.locked) return true; if (!this.c.requestPointerLock) { this.noLock = true; return false; } try { await this.c.requestPointerLock({ unadjustedMovement: true }); } catch { try { await this.c.requestPointerLock(); } catch (e) { this.noLock = e.name === 'WrongDocumentError'; return false; } } this.free = this.noLock = false; return true; }
+  release() { this.k.clear(); this.hit.clear(); this.b = this.bh = 0; }
+  key(...c) { return c.some((x) => this.k.has(x)); }
+  took(...c) { let r = false; for (const x of c) if (this.hit.delete(x)) r = true; return r; }
+  poll(dt, G) {
+    const I = this.I, car = G.me.car, heli = car?.kind === 'heli', S = this.set; const p = [...(navigator.getGamepads?.() || [])].find((g) => g && g.connected && g.mapping === 'standard'), B = (i) => (p ? p.buttons[i]?.value || 0 : 0), P = (i) => { const d = B(i) > 0.5, r = d && !this.pb[i]; this.pb[i] = d; return r; }; const ph = p ? Array.from({ length: 16 }, (_, i) => P(i)) : [];
+    if (p && (ph.some(Boolean) || Math.abs(p.axes[0]) > 0.3 || Math.abs(p.axes[2]) > 0.3)) this.last = 'pad'; const lx = p ? dz(p.axes[0]) : 0, ly = p ? dz(p.axes[1]) : 0, rx = p ? dz(p.axes[2]) : 0, ry = p ? dz(p.axes[3]) : 0;
+    const ax = (this.key('KeyD', 'ArrowRight') ? 1 : 0) - (this.key('KeyA', 'ArrowLeft') ? 1 : 0), ay = (this.key('KeyW', 'ArrowUp') ? 1 : 0) - (this.key('KeyS', 'ArrowDown') ? 1 : 0); I.mx = clamp(ax + lx, -1, 1); I.my = clamp(ay - ly, -1, 1);
+    this.aim = I.aim = !!(this.b & 4) || B(6) > 0.4 && !car; const sens = 0.0021 * S.sens * (I.aim ? 0.62 : 1), gy = S.invert ? -1 : 1; this.lx = -this.dx * sens - Math.sign(rx) * rx * rx * dt * 3.1 * S.sens * (I.aim ? 0.5 : 1); this.ly = (-this.dy * sens - Math.sign(ry) * ry * ry * dt * 2.1 * S.sens * (I.aim ? 0.5 : 1)) * gy; this.lookT = Math.abs(this.lx) + Math.abs(this.ly) > 0.0004 ? 0 : this.lookT + dt; this.dx = this.dy = 0;
+    I.run = this.key('ShiftLeft', 'ShiftRight') || B(10) > 0.5 || (p && B(0) > 0.5 && Math.hypot(lx, ly) > 0.5 && false); if (this.took('KeyC', 'ControlLeft')) this.crouch = !this.crouch; if (I.run || car) this.crouch = false; I.crouch = !!this.crouch; I.jump = this.took('Space') || !!ph[2]; I.jumpHeld = this.key('Space') || B(2) > 0.5; I.fire = !!(this.b & 1) || (!car && B(7) > 0.4) || (car && B(1) > 0.5); const pf = !car ? B(7) > 0.4 : B(1) > 0.5; I.fireHit = !!(this.bh & 1) || (pf && !this.pf); this.pf = pf; this.bh = 0; I.enter = this.took('KeyF', 'Enter') || !!ph[3]; I.act = this.took('KeyE') || !!ph[15]; I.reload = this.took('KeyR') || (!car && !!ph[1]); I.horn = this.key('KeyH') || (!!car && B(10) > 0.5); I.taxi = this.took('KeyT') || !!ph[14]; this.back = this.key('KeyX') || B(11) > 0.5; this.view = this.took('KeyV') || !!ph[8]; this.radio = this.took('KeyQ') || (!!car && !!ph[13]); this.mapKey = this.took('KeyM', 'Tab') || !!ph[12]; this.pause = this.took('Escape', 'KeyP') || !!ph[9];
+    I.weapon = -1; for (let i = 0; i < 5; i++) if (this.took('Digit' + (i + 1))) I.weapon = i; let w = this.wheel; if (ph[5]) w = 1; if (ph[4]) w = -1; if (w) { const own = [0, ...Object.keys(G.me.guns).map(Number).sort()], i = own.indexOf(G.me.weapon); I.weapon = own[(i + Math.sign(w) + own.length) % own.length]; } this.wheel = 0;
+    // 方向盘：键盘按住逐渐加角度，速度越快越细腻
+    const want = clamp(ax + lx, -1, 1), sp = car?.speed || 0; if (lx) this.steer = lx * Math.abs(lx) ** 0.35; else { const rate = want === 0 ? 9 : Math.sign(want) !== Math.sign(this.steer) && this.steer ? 11 : 5.2 - Math.min(2.6, sp * 0.05); this.steer += clamp(want - this.steer, -dt * rate, dt * rate); } I.steer = this.steer; I.gas = Math.max(ay > 0 ? 1 : 0, B(7), heli ? Math.max(0, -ly) : 0); I.brake = Math.max(ay < 0 ? 1 : 0, B(6), heli ? Math.max(0, ly) : 0); I.hand = this.key('Space') || B(0) > 0.5 ? 1 : 0; if (heli) { I.gas = Math.max(ay > 0 ? 1 : 0, Math.max(0, -ly)); I.brake = Math.max(ay < 0 ? 1 : 0, Math.max(0, ly)); I.up = Math.max(this.key('Space') ? 1 : 0, B(7)); I.down = Math.max(this.key('ShiftLeft', 'ControlLeft', 'KeyC') ? 1 : 0, B(6)); I.hand = 0; } else I.up = I.down = 0; this.hit.clear(); return I;
+  }
+  rumble(a, ms) { if (this.last !== 'pad' || !this.set.rumble) return; const p = [...navigator.getGamepads()].find((g) => g?.vibrationActuator); p?.vibrationActuator.playEffect?.('dual-rumble', { duration: ms, strongMagnitude: Math.min(1, a), weakMagnitude: Math.min(1, a * 0.7) }).catch(() => {}); }
+}
