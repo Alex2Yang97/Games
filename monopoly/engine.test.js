@@ -18,14 +18,14 @@ test('buy, then rent; doubled for a full set, then by houses, nothing when mortg
   const g = game();
   dice(1, 2); E.roll(g, 'a'); A.equal(g.stage, 'buy'); E.buy(g, 'a'); A.equal(E.P(g, 'a').cash, 1440);
   E.endTurn(g, 'a'); dice(1, 2); E.roll(g, 'b');
-  A.equal(E.P(g, 'b').cash, 1496); A.equal(E.P(g, 'a').cash, 1444);
-  A.equal(E.rentAt(g, 3), 4); own(g, 'a', 1); A.equal(E.rentAt(g, 3), 8);
-  g.props[3].houses = 5; A.equal(E.rentAt(g, 3), 450); g.props[3].houses = 0; g.props[3].mort = true; A.equal(E.rentAt(g, 3), 0);
+  A.equal(E.P(g, 'b').cash, 1484); A.equal(E.P(g, 'a').cash, 1456);
+  A.equal(E.rentAt(g, 3), 16); own(g, 'a', 1); A.equal(E.rentAt(g, 3), 32);
+  g.props[3].houses = 5; A.equal(E.rentAt(g, 3), 1800); g.props[3].houses = 0; g.props[3].mort = true; A.equal(E.rentAt(g, 3), 0);
 });
 test('airports double per airport, utilities follow the dice', () => {
   const g = game(); own(g, 'a', 5, 15, 25);
-  A.equal(E.rentAt(g, 5), 100); A.equal(E.rentAt(g, 5, 7, 'near'), 200);
-  own(g, 'a', 12); A.equal(E.rentAt(g, 12, 9), 36); own(g, 'a', 28); A.equal(E.rentAt(g, 12, 9), 90);
+  A.equal(E.rentAt(g, 5), 400); A.equal(E.rentAt(g, 5, 7, 'near'), 800);
+  own(g, 'a', 12); A.equal(E.rentAt(g, 12, 9), 144); own(g, 'a', 28); A.equal(E.rentAt(g, 12, 9), 360);
 });
 test('passing Start pays 200, going back does not', () => {
   const g = game(); E.P(g, 'a').pos = 38; dice(1, 2); E.roll(g, 'a');
@@ -75,7 +75,7 @@ test('trades swap everything and are checked again when accepted', () => {
 });
 test('bankruptcy hands everything to the creditor and ends a two-player game', () => {
   const g = game(); own(g, 'a', 39); g.props[39].houses = 5; own(g, 'b', 5); E.P(g, 'b').cash = 30; E.P(g, 'b').pos = 36; g.turn = 'b';
-  dice(1, 2); E.roll(g, 'b'); A.equal(E.actor(g), 'b'); A.equal(g.debts[0].amount, 2000);
+  dice(1, 2); E.roll(g, 'b'); A.equal(E.actor(g), 'b'); A.equal(g.debts[0].amount, 8000);
   E.bankrupt(g, 'b'); A.equal(g.props[5].owner, 'a'); A.equal(E.P(g, 'a').cash, 1530); A.equal(g.phase, 'over'); A.equal(g.winner, 'a');
 });
 test('a player who quits mid-auction does not block it', () => {
@@ -97,12 +97,12 @@ test('items: remote dice, roadblocks, free stays, wrecking, banana skins and fes
   a.items = ['remote', 'block', 'shield', 'wreck', 'slow', 'boost'];
   refused(() => E.useItem(g, 'b', 'block', 9), 'e.turn'); refused(() => E.useItem(g, 'a', 'remote', 7), 'e.target');
   E.useItem(g, 'a', 'remote', 3); A.equal(a.pos, 3); A.equal(g.stage, 'buy'); E.buy(g, 'a'); refused(() => E.useItem(g, 'a', 'block', 9), 'e.oneitem');
-  next(); E.useItem(g, 'a', 'boost', 3); A.equal(E.rentAt(g, 3), 8); g.round += 3; A.equal(E.rentAt(g, 3), 4);
+  next(); E.useItem(g, 'a', 'boost', 3); A.equal(E.rentAt(g, 3), 32); g.round += 3; A.equal(E.rentAt(g, 3), 16);
   next(); refused(() => E.useItem(g, 'a', 'block', 10), 'e.target'); E.useItem(g, 'a', 'block', 6); own(g, 'b', 6);
-  dice(4, 5); E.roll(g, 'a'); A.equal(a.pos, 6, 'stopped by the block'); A.deepEqual(g.blocks, []); A.equal(a.cash, 1434);
+  dice(4, 5); E.roll(g, 'a'); A.equal(a.pos, 6, 'stopped by the block'); A.deepEqual(g.blocks, []); A.equal(a.cash, 1416);
   next(); own(g, 'b', 8, 9); g.props[8].houses = 2; g.props[6].houses = g.props[9].houses = 1;
   refused(() => E.useItem(g, 'a', 'wreck', 6), 'e.target'); E.useItem(g, 'a', 'wreck', 8); A.equal(g.props[8].houses, 1);
-  next(); E.useItem(g, 'a', 'shield'); dice(1, 1); a.pos = 6; E.roll(g, 'a'); A.equal(a.cash, 1434, 'rent waived'); A.equal(a.shield, false);
+  next(); E.useItem(g, 'a', 'shield'); dice(1, 1); a.pos = 6; E.roll(g, 'a'); A.equal(a.cash, 1416, 'rent waived'); A.equal(a.shield, false);
   next(); E.useItem(g, 'a', 'slow', 'b'); g.turn = 'b'; b.pos = 0; dice(4); E.roll(g, 'b'); A.equal(b.pos, 4); A.equal(g.dice.length, 1);
 });
 test('flights: only from your own airport, once a turn, and for a fee', () => {
@@ -112,7 +112,7 @@ test('flights: only from your own airport, once a turn, and for a fee', () => {
 });
 test('world events change prices and rents, then pass', () => {
   const g = game(2, { events: true }); own(g, 'a', 1, 3, 5);
-  g.event = { k: 'boom', g: 0, until: 4 }; A.equal(E.rentAt(g, 1), 8); g.event.k = 'strike'; A.equal(E.rentAt(g, 5), 0);
+  g.event = { k: 'boom', g: 0, until: 4 }; A.equal(E.rentAt(g, 1), 32); g.event.k = 'strike'; A.equal(E.rentAt(g, 5), 0);
   g.event.k = 'sale'; E.build(g, 'a', 1); A.equal(E.P(g, 'a').cash, 1475);
   g.event.k = 'cheap'; dice(2, 4); E.P(g, 'a').pos = 33; g.props = {}; E.roll(g, 'a'); E.buy(g, 'a'); A.equal(E.P(g, 'a').cash, 1475 - 320);
   g.round = 5; E.worldEvent(g); A.equal(g.event, null);

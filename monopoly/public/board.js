@@ -2,9 +2,10 @@
 const GROUPS = [ // house price, colour
   [50, '#8d5a34'], [50, '#58b9e8'], [100, '#dc4c9a'], [100, '#f08a24'], [150, '#e0342c'], [150, '#f2c512'], [200, '#2a9d55'], [200, '#2b4fc7'],
 ];
-const city = (g, name, abbr, price, rent) => ({ type: 'city', g, name, abbr, price, rent });
-const airport = (name, abbr) => ({ type: 'air', name, abbr, price: 200 });
-const util = (name, abbr, icon) => ({ type: 'util', name, abbr, price: 150, icon });
+const RENT = 4; // every rent below is multiplied by this
+const city = (g, name, abbr, price, rent) => ({ type: 'city', g, name, abbr, price, rent: rent.map((r) => r * RENT) });
+const airport = (name, abbr) => ({ type: 'air', name, abbr, price: 200, rent: [25, 50, 100, 200].map((r) => r * RENT) }) /* by airports owned */;
+const util = (name, abbr, icon) => ({ type: 'util', name, abbr, price: 150, icon, rent: [4, 10].map((r) => r * RENT) }) /* times the dice, by utilities owned */;
 const other = (type, name, abbr, more) => ({ type, name, abbr, ...more });
 const chance = () => other('chance', ['Chance', '机会'], ['?', '机会']);
 const fate = () => other('fate', ['Fate', '命运'], ['!', '命运']);
@@ -54,7 +55,7 @@ const CARDS = {
     c('Cheap ticket! Go to South Airport.', '抢到特价机票，前往南机场。', { go: 5 }),
     c('Missed your flight. Go to the next airport and pay double rent if it is owned.', '误机了，前往下一个机场；若有主人，付双倍租金。', { near: 'air' }),
     c('Gate change. Go to the next airport and pay double rent if it is owned.', '登机口变更，前往下一个机场；若有主人，付双倍租金。', { near: 'air' }),
-    c('Phone at 1%. Go to the next utility and pay 10 times the dice if it is owned.', '手机只剩 1% 电量，前往下一个公用事业；若有主人，付骰子点数的 10 倍。', { near: 'util' }),
+    c('Phone at 1%. Go to the next utility and pay 40 times the dice if it is owned.', '手机只剩 1% 电量，前往下一个公用事业；若有主人，付骰子点数的 40 倍。', { near: 'util' }),
     c('Your travel video went viral. Collect $150.', '旅行视频爆红，收入 $150。', { cash: 150 }),
     c('Airline compensation. Collect $50.', '航班延误赔偿，收入 $50。', { cash: 50 }),
     c('Speeding fine. Pay $15.', '超速罚款，支付 $15。', { cash: -15 }),

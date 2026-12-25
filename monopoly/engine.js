@@ -79,8 +79,8 @@ function rentAt(g, pos, dice = 7, mode) {
   if (s.type === 'air' && ev?.k === 'strike') return 0;
   const m = (g.boosts[pos] >= g.round ? 2 : 1) * (ev?.k === 'boom' && s.g === ev.g ? 2 : 1);
   const count = groupOf(pos).filter((i) => g.props[i]?.owner === o.owner).length;
-  if (s.type === 'air') return m * 25 * 2 ** (count - 1) * (mode === 'near' ? 2 : 1);
-  if (s.type === 'util') return m * dice * (count === 2 || mode === 'near' ? 10 : 4);
+  if (s.type === 'air') return m * s.rent[count - 1] * (mode === 'near' ? 2 : 1);
+  if (s.type === 'util') return m * dice * s.rent[count === 2 || mode === 'near' ? 1 : 0];
   return m * (o.houses ? s.rent[o.houses] : s.rent[0] * (fullSet(g, pos) ? 2 : 1));
 }
 const priceOf = (g, pos) => SPACES[pos].price * (g.event?.k === 'cheap' ? 0.8 : 1);

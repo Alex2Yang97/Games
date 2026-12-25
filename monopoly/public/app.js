@@ -362,7 +362,7 @@ function deed(i) {
   if (o && S.rents[i] !== undefined) rows += line(t('rentNow'), usd(S.rents[i]), true);
   const on = (x) => o && !o.mort && x;
   if (s.type === 'city') rows += line(t('rent'), usd(s.rent[0]), on(!o?.houses && !setOwned(i))) + line(t('rentSet'), usd(s.rent[0] * 2), on(!o?.houses && setOwned(i))) + [1, 2, 3, 4, 5].map((n) => line(n === 5 ? t('hotel') : n === 1 ? t('houses1') : t('houses', { n }), usd(s.rent[n]), on(o?.houses === n))).join('') + line(t('houseCost'), usd(GROUPS[s.g][0]));
-  else if (s.type === 'air') rows += [1, 2, 3, 4].map((n) => line(n === 1 ? t('air1') : t('airN', { n }), usd(25 * 2 ** (n - 1)), on(have === n))).join('');
+  else if (s.type === 'air') rows += [1, 2, 3, 4].map((n) => line(n === 1 ? t('air1') : t('airN', { n }), usd(s.rent[n - 1]), on(have === n))).join('');
   const act = propActions(i);
   return `${top}<dl>${rows}</dl>${S.boosts[i] >= S.round ? `<p><strong>${t('festival', { n: S.boosts[i] })}</strong></p>` : ''}${block}${s.type === 'util' ? `<p>${t('util1')}<br>${t('util2')}</p>` : ''}${act ? `<div class="row" style="margin-top:14px">${act}</div>${whyNot(i)}<p class="quiet">${city0(i)}${t('h.mortgage')}</p>` : ''}`;
 }
