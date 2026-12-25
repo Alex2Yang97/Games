@@ -88,7 +88,7 @@ export function createView(canvas) {
       const x0 = Math.round((i % cols) * cw), x1 = Math.round((i % cols + 1) * cw), r = Math.floor(i / cols), y0 = Math.round(H - (r + 1) * ch), y1 = Math.round(H - r * ch), w = x1 - x0, h = y1 - y0; let cam, own = -1;
       if (mode === 'race') { own = views[i]; cam = chase(own, race.cars[own], poses[own], dt, w / h); } else { cam = api.eye ? (free.position.set(...api.eye.slice(0, 3)), free.lookAt(look.set(...api.eye.slice(3))), free) : mode === 'fly' ? orbit(t, fly) : tv(t, poses[focus]); cam.aspect = w / h; cam.updateProjectionMatrix(); }
       for (let j = 0; j < cars.length; j++) { const q = poses[j], d = (q.x - cam.position.x) ** 2 + (q.y + 1.5 - cam.position.y) ** 2 + (q.z - cam.position.z) ** 2, k = Math.min(1, Math.sqrt(d) / 17); cars[j].label.visible = mode === 'race' && j !== own && d > 110; cars[j].label.scale.set(4.4 * k, 1.1 * k, 1); if (cars[j].label.visible) cars[j].label.updateMatrixWorld(); cars[j].group.visible = mode !== 'race' || j === own || d > 20; cars[j].detail(d); } // 贴着镜头的后车不挡视线
-      world.focus(cam); if (night) glow.view(scene, cam, x0, y0, w, h, i === n - 1); else { renderer.setViewport(x0, y0, w, h); renderer.setScissor(x0, y0, w, h); renderer.render(scene, cam); }
+      world.focus(cam); if (night) glow.view(scene, cam, x0, y0, w, h); else { renderer.setViewport(x0, y0, w, h); renderer.setScissor(x0, y0, w, h); renderer.render(scene, cam); }
     }
     if (night) glow.render(cols, rows, api.bloom ?? world.theme.glow, world.theme.floor || 0.78);
     gpuEnd(query); stats.calls = renderer.info.render.calls; stats.cpu += (performance.now() - t0 - stats.cpu) * 0.05;

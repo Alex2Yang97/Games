@@ -37,7 +37,7 @@ export function flatShadow(body, shape, L, opacity) {
 // 夜景泛光：所有分屏画完后，对整张画面统一做一次，开销与分屏数量无关。
 // 夜景先画到自己的抗锯齿缓冲，只展开一次，省掉在画布上来回读写。取样限制在各自的格子里，光不会漏到别人的画面
 export function makeGlow(renderer) {
-  const V = (value) => ({ value }), quad = new FullScreenQuad(), size = new THREE.Vector2(); let rt = null, mips = [], W = 0, H = 0;
+  const V = (value) => ({ value }), quad = new FullScreenQuad(), blank = new THREE.Scene(), eye = new THREE.Camera(), size = new THREE.Vector2(); let rt = null, mips = [], W = 0, H = 0;
   const make = (body, extra) => new THREE.ShaderMaterial({ uniforms: { t: V(null), px: V(new THREE.Vector2()), grid: V(new THREE.Vector2(1, 1)), k: V(1), lo: V(0.72), s: V(null) }, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: `varying vec2 u;uniform sampler2D t;uniform vec2 px,grid;uniform float k,lo;vec3 S(vec2 o){vec2 c=floor(u*grid);return texture2D(t,clamp(u+o*px,c/grid+px,(c+1.)/grid-px)).rgb;}\n${body}`, depthTest: false, depthWrite: false, toneMapped: false, ...extra });
   const box = 'vec3 c=(S(vec2(-1,-1))+S(vec2(1,-1))+S(vec2(-1,1))+S(vec2(1,1)))*.25;';
   const tent = 'vec3 c=S(vec2(0))*4.+(S(vec2(1,0))+S(vec2(-1,0))+S(vec2(0,1))+S(vec2(0,-1)))*2.+S(vec2(1,1))+S(vec2(-1,1))+S(vec2(1,-1))+S(vec2(-1,-1));c/=16.;';
@@ -47,10 +47,12 @@ export function makeGlow(renderer) {
   function resize() { renderer.getDrawingBufferSize(size); if (size.x === W && size.y === H) return; api.free(); W = size.x; H = size.y; rt = new THREE.WebGLRenderTarget(W, H, { samples: 4, colorSpace: THREE.SRGBColorSpace, internalFormat: 'RGBA8', resolveDepthBuffer: false }); rt.isXRRenderTarget = true; /* 让 three 按最终画面的方式输出颜色 */ rt.scissorTest = true; mips = [4, 8, 16, 32].map((d) => new THREE.WebGLRenderTarget(Math.max(1, Math.round(W / d)), Math.max(1, Math.round(H / d)), { type: THREE.HalfFloatType, depthBuffer: false })); }
   const pass = (m, tex, w, h, cols, rows, to) => { const q = m.uniforms; q.t.value = tex; q.px.value.set(1 / w, 1 / h); q.grid.value.set(cols, rows); quad.material = m; renderer.setRenderTarget(to); quad.render(renderer); };
   const api = {
-    // 画一个分屏；抗锯齿缓冲只在最后一个分屏画完后合并一次
-    view(scene, cam, x, y, w, h, last) { resize(); const p = renderer.getPixelRatio(); rt.viewport.set(x, y, w, h).multiplyScalar(p).round(); rt.scissor.copy(rt.viewport); rt.samples = 4; renderer.setRenderTarget(rt); if (!last) rt.samples = 0; renderer.render(scene, cam); rt.samples = 4; },
+    // 画一个分屏；这里先不合并抗锯齿缓冲（samples = 0 让 three 跳过），等全部画完后在 render() 里合并一次
+    view(scene, cam, x, y, w, h) { resize(); const p = renderer.getPixelRatio(); rt.viewport.set(x, y, w, h).multiplyScalar(p).round(); rt.scissor.copy(rt.viewport); renderer.setRenderTarget(rt); rt.samples = 0; renderer.render(scene, cam); rt.samples = 4; },
     render(cols, rows, k, lo) {
       const auto = renderer.autoClear; renderer.setScissorTest(false); renderer.autoClear = false;
+      // 合并也受裁剪区限制：必须先关掉裁剪，否则只有最后一个分屏会更新，其余停在旧画面
+      rt.scissorTest = false; renderer.setRenderTarget(rt); renderer.render(blank, eye); rt.scissorTest = true;
       bright.uniforms.lo.value = lo; pass(bright, rt.texture, W, H, cols, rows, mips[0]); for (let i = 1; i < mips.length; i++) pass(down, mips[i - 1].texture, mips[i - 1].width, mips[i - 1].height, cols, rows, mips[i]);
       for (let i = mips.length - 1; i > 0; i--) pass(up, mips[i].texture, mips[i].width, mips[i].height, cols, rows, mips[i - 1]);
       const css = renderer.getSize(size); renderer.setRenderTarget(null); renderer.setViewport(0, 0, css.x, css.y); out.uniforms.k.value = k; out.uniforms.s.value = rt.texture; pass(out, mips[0].texture, mips[0].width, mips[0].height, cols, rows, null);
