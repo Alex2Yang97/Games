@@ -8,9 +8,9 @@ const c = (r, g, b) => [r, g, b];
 const KEYS = [
   [-0.35, c(0.004, 0.007, 0.016), c(0.015, 0.019, 0.033), c(0.55, 0.68, 1), 0.16, c(0.02, 0.024, 0.04), 0.55, 1.6],
   [-0.12, c(0.014, 0.022, 0.052), c(0.07, 0.058, 0.085), c(0.55, 0.68, 1), 0.1, c(0.22, 0.09, 0.07), 0.7, 1.5],
-  [-0.02, c(0.06, 0.095, 0.18), c(0.4, 0.22, 0.17), c(1, 0.42, 0.18), 0.35, c(1.15, 0.42, 0.15), 0.9, 1.25],
-  [0.07, c(0.11, 0.17, 0.29), c(0.6, 0.41, 0.29), c(1, 0.55, 0.27), 3.4, c(1.7, 0.78, 0.33), 0.9, 0.98],
-  [0.22, c(0.1, 0.22, 0.48), c(0.54, 0.53, 0.52), c(1, 0.77, 0.52), 6, c(1.15, 0.84, 0.58), 0.8, 0.78],
+  [-0.02, c(0.07, 0.085, 0.21), c(0.56, 0.23, 0.15), c(1, 0.38, 0.15), 0.4, c(1.6, 0.46, 0.13), 0.9, 1.22],
+  [0.07, c(0.12, 0.15, 0.34), c(0.86, 0.42, 0.2), c(1, 0.5, 0.19), 6.2, c(2.5, 0.86, 0.24), 0.72, 0.95],
+  [0.22, c(0.1, 0.21, 0.5), c(0.74, 0.53, 0.36), c(1, 0.68, 0.36), 8, c(1.7, 0.9, 0.42), 0.68, 0.78],
   [0.5, c(0.075, 0.23, 0.6), c(0.44, 0.6, 0.78), c(1, 0.91, 0.77), 7.6, c(0.74, 0.72, 0.68), 0.74, 0.66],
   [1, c(0.065, 0.21, 0.6), c(0.42, 0.6, 0.82), c(1, 0.95, 0.85), 8.2, c(0.66, 0.7, 0.74), 0.72, 0.62],
 ];
@@ -58,13 +58,13 @@ export class Sky {
     let i = 0; while (i < KEYS.length - 2 && y > KEYS[i + 1][0]) i++; const A = KEYS[i], B = KEYS[i + 1], t = clamp((y - A[0]) / (B[0] - A[0]), 0, 1), mix = (k) => A[k].map((v, q) => lerp(v, B[k][q], t));
     const w = this.w, dull = smooth(0.6, 1, w.cloud), u = this.u, zen = mix(1), hor = mix(2), sc = mix(3), si = lerp(A[4], B[4], t), side = mix(5), grey = (v, k) => { const l = v[0] * 0.3 + v[1] * 0.5 + v[2] * 0.2; return v.map((q) => lerp(q, l * k, dull * 0.8)); };
     const z = grey(zen, 1.05), h = grey(hor, 0.72), s2 = grey(side, 0.6); u.uZen.value.set(...z); u.uHor.value.set(...h); u.uSunC.value.set(...sc).multiplyScalar(si * (1 - dull * 0.9)); u.uSunSide.value.set(...s2); u.uCloud.value = w.cloud; u.uDay.value = smooth(-0.05, 0.02, y); u.uStar.value = smooth(0.02, -0.14, y) * (1 - dull);
-    this.day = y; const night = G.uNight.value = 1 - smooth(-0.06, 0.1, y - dull * 0.05); u.uMoon.value.copy(sd).multiplyScalar(-1); u.uMoon.value.y = Math.max(0.35, u.uMoon.value.y); u.uMoon.value.normalize();
+    this.day = y; const night = G.uNight.value = 1 - smooth(-0.06, 0.17, y - dull * 0.05); u.uMoon.value.copy(sd).multiplyScalar(-1); u.uMoon.value.y = Math.max(0.35, u.uMoon.value.y); u.uMoon.value.normalize();
     // 主光：白天是太阳，夜里换成月亮；交接时强度先降到零
     const useMoon = y < -0.035, k = useMoon ? smooth(-0.035, -0.1, y) * 0.14 : smooth(-0.035, 0.05, y) * si; const L = this.lightDir.copy(useMoon ? u.uMoon.value : sd); L.y = Math.max(L.y, 0.055); L.normalize();
     const col = this.g.sun[0].color; col.setRGB(...(useMoon ? [0.55, 0.7, 1] : sc)); const inten = k * (1 - dull * 0.93); for (const l of this.g.sun) { l.color.copy(col); l.intensity = inten; } G.uSunDir.value.copy(sd); G.uSunCol.value.copy(col).multiplyScalar(inten);
     const fg = w.fog, fd = G.uFogK.value; fd.x = 0.000085 * fg; fd.y = 0.0065; fd.z = 0.000012 * fg; const lum = 0.92; G.uFogCol.value.setRGB(h[0] * lum, h[1] * lum, h[2] * lum).lerp(_c.setRGB(...z), 0.22); G.uFogSun.value.setRGB(...s2).lerp(_c.setRGB(...h), 0.35);
     const amb = lerp(A[6], B[6], t); this.g.scene.environmentIntensity = 1.05 * amb; const gl = (h[0] + z[0]) * 0.5; this.ground.value.set(0.2 * h[0] + 0.02 * si * sc[0] * (1 - dull), 0.19 * h[1] + 0.018 * si * sc[1] * (1 - dull), 0.17 * h[2] + 0.015 * si * sc[2] * (1 - dull)); G.uAmb.value.setRGB(0.07 * night, 0.08 * night, 0.12 * night);
-    this.exposure = lerp(A[7], B[7], t) * (1 + dull * 0.22 * (1 - night)); this.g.exposure = this.exposure; G.uRain.value = w.rain; G.uWet.value = this.wet; G.uLampK.value = smooth(0.3, 0.75, night + dull * 0.3);
+    this.exposure = lerp(A[7], B[7], t) * (1 + dull * 0.22 * (1 - night)); this.g.exposure = this.exposure; G.uRain.value = w.rain; G.uWet.value = this.wet; G.uLampK.value = smooth(0.12, 0.6, night + dull * 0.3);
     const gr = this.g.grade; gr.tint.setRGB(lerp(1.02, 0.95, night), 1, lerp(0.98, 1.06, night)); gr.sat = lerp(1.08, 1.12, night) * (1 - dull * 0.12);
   }
   update(dt, cam) {
