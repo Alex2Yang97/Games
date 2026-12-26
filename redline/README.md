@@ -23,7 +23,19 @@ A recent computer is recommended; the game was developed on an M3 Pro.
 
 Phones without tilt sensors switch to touch steering. Drifts, near misses, driving against traffic and wrecking police cars all refill nitro. Tucking in behind another car gives a slipstream boost.
 
-There are three cars: 均衡 (balanced), 极速 (highest top speed, tricky in corners) and 操控 (quick off the line and in corners, slower on straights).
+## Vehicles
+| In game | What it is like |
+| --- | --- |
+| 均衡跑车 (balanced) | Even at everything, easiest to start with |
+| 极速跑车 (top speed) | Fastest on straights, tricky in corners |
+| 操控跑车 (handling) | Quick off the line and in corners, slower on straights |
+| 肌肉车 (muscle car) | Hard launch, loose tail, drifts earn nitro faster |
+| 拉力车 (rally car) | Keeps its grip on wet roads, easiest to hold in a drift |
+| 越野车 (off-roader) | Heaviest and toughest, hits police cars hardest, recovers faster from flat tyres |
+| 超级摩托 (superbike) | Launches very hard and is narrow enough to thread between cars, but falls easily |
+| 巡航摩托 (cruiser) | Steadier than the superbike, lower top speed |
+
+Motorbikes lean into corners, and hard leaning earns nitro the way drifting does. A heavy hit throws the rider off; after about two seconds the bike is back up and moving.
 
 ## Police
 Police cars chase, ram and push you into walls, and set up roadblocks and spike strips ahead. The arrest bar fills while you are slow next to a police car or keep getting rammed; when it is full you are held for 3 seconds. Wrecking a police car gives a lot of nitro. The lobby setting is off, normal or crazy.
@@ -41,9 +53,10 @@ A match is 1, 3, 5 or 8 rounds of 1–3 laps. Each round pays 15, 12, 10, 8, 6, 
 Switch 画质 (graphics) in the lobby or the pause menu. 精致 (Fine) uses a higher resolution and adds ambient occlusion; use 流畅 (Smooth) if the computer struggles. Resolution also adjusts itself to protect the frame rate. Alt+F shows the frame rate.
 
 ## Development
-`public/js/sim/` holds the tracks, physics, computer drivers and police and runs without graphics; `public/js/host/` is the computer screen; `public/js/pad.js` is the phone; `server.js` serves the pages and relays input. Run `npm test` for the tests and `node test/fake-phones.mjs 5` to simulate five phones.
+`public/js/sim/` holds the tracks, physics, computer drivers and police and runs without graphics; `public/js/host/` is the computer screen; `public/js/pad.js` is the phone; `server.js` serves the pages and relays input. `tools/` builds the vehicle models: `node tools/bake.mjs` rebuilds all of them, or add names such as `sport cruiser`. Run `npm test` for the tests and `node test/fake-phones.mjs 5` to simulate five phones.
 
 ## Credits
-- The sports car is adapted from "Car Concept" by Eric Chadwick (Darmstadt Graphics Group GmbH, 2024), based on a public-domain model by Unity Fan, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). It was simplified, merged and repainted for this game.
+- The three sports cars are adapted from "Car Concept" by Eric Chadwick (Darmstadt Graphics Group GmbH, 2024), based on a public-domain model by Unity Fan, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The model was simplified, merged and repainted for this game.
 - Skies, ground and rock textures, trees, shrubs, stones and concrete barriers are from [Poly Haven](https://polyhaven.com) (CC0), compressed and simplified.
+- The muscle car, rally car, off-roader, both motorbikes and their riders are original designs made by the scripts in `tools/`.
 - Buildings, traffic, signs, the harbour and all sounds are generated in code. Shop names on the signs are made up.

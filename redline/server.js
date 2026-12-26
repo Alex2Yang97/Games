@@ -14,7 +14,7 @@ const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(ROOT, 'public');
 const THREE = path.join(ROOT, 'node_modules', 'three');
 const CERT = path.join(ROOT, '.cert');
-const MAX = 8, CARS = 3;
+const MAX = 8, CARS = 8;
 let port = Number(process.env.PORT) || 4900;
 const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json', '.webp': 'image/webp', '.bin': 'application/octet-stream' };
 

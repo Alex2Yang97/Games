@@ -8,6 +8,7 @@ import { makePost } from './post.js';
 import { makeFx } from './fx.js';
 import { gap } from '../sim/track.js';
 import { DT, MAX_COPS } from '../sim/race.js';
+import { SPECS } from '../sim/car.js';
 export const layout = (n) => (n <= 1 ? [1, 1] : n === 2 ? [2, 1] : n <= 4 ? [2, 2] : n <= 6 ? [3, 2] : [4, 2]);
 const damp = (k, dt) => 1 - Math.exp(-k * dt), ang = (a) => a - Math.round(a / 6.283185) * 6.283185, clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
@@ -37,11 +38,11 @@ export function createView(canvas) {
 
   // 载入赛道是异步的；期间如果又换了赛道，旧的结果直接丢弃
   async function load(track, race) {
-    const mine = ++token; kit ??= await carKit(); if (mine !== token) return false; unload();
+    const mine = ++token; kit ??= await carKit(); await kit.need(race.cars.map((c) => c.specId)); if (mine !== token) return false; unload();
     const world = await buildWorld(renderer, track); if (mine !== token) { world.dispose(); return false; }
     const scene = new THREE.Scene(); scene.add(world.root); scene.environment = world.sky.env; scene.environmentIntensity = world.P.env;
     const wrapCar = (c) => { const m = makeCar(kit, c, world); m.root.traverse((o) => { if (o.material) { o.material.envMap = world.sky.env; o.material.envMapIntensity = world.P.env * 1.25; } }); scene.add(m.root); return m; };
-    const fake = (i) => ({ cop: true, mode: 'chase', specId: 0, color: 0, i, s: 0, vf: 0, gx: 0, gy: 0, delta: 0, hold: 0, in: {} });
+    const fake = (i) => ({ cop: true, mode: 'chase', specId: 0, spec: SPECS[0], down: 0, color: 0, i, s: 0, vf: 0, gx: 0, gy: 0, delta: 0, hold: 0, in: {} });
     const cars = race.cars.map(wrapCar), spare = Array.from({ length: race.police ? MAX_COPS : 0 }, (_, i) => wrapCar(fake(100 + i))), blocks = Array.from({ length: race.police ? 5 : 0 }, (_, i) => wrapCar(fake(200 + i)));
     const traffic = trafficKit(world); for (const k in traffic.kinds) { const m = traffic.kinds[k].material; m.envMap = world.sky.env; m.envMapIntensity = world.P.env * 1.15; }
     const fx = makeFx(scene, world), labels = race.racers.map((c) => { const l = fx.label(c); l.visible = false; scene.add(l); return l; });
@@ -59,8 +60,8 @@ export function createView(canvas) {
     // 镜头方向介于车头和行进方向之间，漂移时能看到车身侧面
     const vyaw = c.vf > 6 ? Math.atan2(c.vx, c.vz) : p.yaw, target = p.yaw + ang(vyaw - p.yaw) * 0.62; if (c.jump) { k.yaw = p.yaw; k.y = p.y; k.fresh = true; }
     k.yaw += ang(target - k.yaw) * damp(9, dt); k.y += (p.y - k.y) * damp(c.air > 0.1 ? 8 : 22, dt); k.pitch += (g.rise - k.pitch) * damp(6, dt);
-    const sp = Math.min(1.25, Math.abs(c.vf) / 72), nos = c.burn || 0, narrow = clamp((1.25 - aspect) * 1.2, 0, 1); k.dist += (5.15 + sp * 0.85 + nos * 0.55 - clamp(c.gx * 0.02, -0.35, 0.3) * -1 + narrow * 0.9 - k.dist) * damp(4.5, dt); k.fov += (54 + sp * 17 + nos * 9 + narrow * 7 - k.fov) * damp(5, dt); k.shake *= Math.exp(-6.5 * dt); k.roll += (clamp(c.gy * -0.0022, -0.05, 0.05) - k.roll) * damp(4, dt);
-    const fx = Math.sin(k.yaw), fz = Math.cos(k.yaw), j = k.shake + sp * sp * 0.012 + nos * 0.014, R = () => (Math.random() - 0.5) * 2 * j, hgt = 1.55 + narrow * 0.25; let x = p.x - fx * k.dist, z = p.z - fz * k.dist;
+    const sp = Math.min(1.25, Math.abs(c.vf) / 72), nos = c.burn || 0, narrow = clamp((1.25 - aspect) * 1.2, 0, 1); const bike = c.spec.bike ? 1 : 0; k.dist += (5.15 - bike * 1.05 + (c.specId === 5 ? 0.55 : 0) + sp * 0.85 + nos * 0.55 - clamp(c.gx * 0.02, -0.35, 0.3) * -1 + narrow * 0.9 - k.dist) * damp(4.5, dt); k.fov += (54 + sp * 17 + nos * 9 + narrow * 7 - k.fov) * damp(5, dt); k.shake *= Math.exp(-6.5 * dt); k.roll += (clamp(c.gy * (bike ? -0.0075 : -0.0022), bike ? -0.13 : -0.05, bike ? 0.13 : 0.05) - k.roll) * damp(4, dt);
+    const fx = Math.sin(k.yaw), fz = Math.cos(k.yaw), j = k.shake + sp * sp * 0.012 + nos * 0.014, R = () => (Math.random() - 0.5) * 2 * j, hgt = 1.55 + narrow * 0.25 + (c.specId === 5 ? 0.4 : 0); let x = p.x - fx * k.dist, z = p.z - fz * k.dist;
     stage.track.locate(x, z, c.s, loc); const lim = stage.track.edge - 0.35; if (Math.abs(loc.d) > lim) { stage.track.at(loc.s, at); const o = Math.abs(loc.d) - lim, s = Math.sign(loc.d); x -= at.nx * o * s; z -= at.nz * o * s; }
     k.cam.position.set(x + R(), k.y + hgt - k.dist * k.pitch * 0.9 + R(), z + R()); k.cam.up.set(0, 1, 0); k.cam.lookAt(look.set(p.x + fx * 6, k.y + 0.98 + k.pitch * 5, p.z + fz * 6)); k.cam.rotateZ(k.roll); k.cam.fov = k.fov; k.cam.aspect = aspect; k.cam.updateProjectionMatrix(); k.cam.updateMatrixWorld(); return k;
   }
@@ -101,6 +102,6 @@ export function createView(canvas) {
     post.finish(cells, world.P.look, { ao: fine ? 1.1 : 0, blur: 1 }); gpuEnd(query); stats.calls = renderer.info.render.calls; stats.tris = renderer.info.render.triangles; stats.cpu += (performance.now() - t0 - stats.cpu) * 0.05;
   }
   const kick = (i, v) => { const k = stage?.cams.get(i); if (k) k.shake = Math.max(k.shake, v); };
-  function event(e) { if (!stage) return; stage.fx.event(e, stage.race); if (e.type === 'crash') { kick(e.car, Math.min(0.32, e.power * 0.016)); if (e.other >= 0) kick(e.other, Math.min(0.32, e.power * 0.016)); } else if (e.type === 'wall') kick(e.car, Math.min(0.26, e.power * 0.014)); else if (e.type === 'land') kick(e.car, Math.min(0.2, e.power * 0.02)); else if (e.type === 'smash') kick(e.car, 0.09); }
+  function event(e) { if (!stage) return; stage.fx.event(e, stage.race); if (e.type === 'crash') { kick(e.car, Math.min(0.32, e.power * 0.016)); if (e.other >= 0) kick(e.other, Math.min(0.32, e.power * 0.016)); } else if (e.type === 'wall') kick(e.car, Math.min(0.26, e.power * 0.014)); else if (e.type === 'land') kick(e.car, Math.min(0.2, e.power * 0.02)); else if (e.type === 'smash') kick(e.car, 0.09); else if (e.type === 'spill') kick(e.car, 0.34); }
   return Object.assign(api, { load, unload, draw, event, pace, quality, stats, renderer, scene: () => stage });
 }

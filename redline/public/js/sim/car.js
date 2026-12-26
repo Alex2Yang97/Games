@@ -1,11 +1,18 @@
 // 车辆动力学：两轮简化模型 + 饱和轮胎 + 摩擦圆。单位米/秒/弧度，质量归一，所以力就是加速度。
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), PI2 = Math.PI * 2;
 export const turnTo = (a) => a - Math.round(a / PI2) * PI2;
-// 三种调校：加速、极速（功率/风阻）、抓地、漂移容易程度
+// 编号与 shared.js 的 CARS 一致。power/pull：极速与起步；grip 抓地；slide 漂移幅度；mass 质量（跑车为 1）
+// r/off/n：碰撞用的圆（半径、最前最后一个圆离车中心多远、个数）；wet 雨天保住的抓地；gain 漂移攒氮气倍率；fall 摩托多重的撞击会摔车
+const car = (o) => ({ mass: 1, r: 1, off: 1.15, n: 2, wet: 0, gain: 1, flat: 5, ...o });
 export const SPECS = [
-  { id: 'balance', name: '均衡', power: 545, pull: 11.2, grip: 1, slide: 1, bars: [3, 3, 3] },
-  { id: 'speed', name: '极速', power: 600, pull: 10.2, grip: 0.95, slide: 1.06, bars: [2, 5, 2] },
-  { id: 'grip', name: '操控', power: 505, pull: 12.2, grip: 1.06, slide: 0.94, bars: [4, 2, 4] },
+  car({ id: 'balance', power: 545, pull: 11.2, grip: 1, slide: 1 }),
+  car({ id: 'speed', power: 632, pull: 10.6, grip: 0.97, slide: 1.06 }),
+  car({ id: 'grip', power: 500, pull: 12.2, grip: 1.045, slide: 0.94 }),
+  car({ id: 'muscle', power: 585, pull: 13, grip: 0.95, slide: 1.18, mass: 1.15, off: 1.3, gain: 1.35 }),
+  car({ id: 'rally', power: 512, pull: 12.4, grip: 1.01, slide: 1.1, mass: 0.92, r: 0.97, off: 1.05, wet: 1, gain: 1.2 }),
+  car({ id: 'offroad', power: 556, pull: 11.4, grip: 0.955, slide: 0.95, mass: 1.5, r: 1.02, off: 1.15, flat: 1.8 }),
+  car({ id: 'sport', bike: true, power: 590, pull: 14, grip: 1, slide: 0.35, mass: 0.35, r: 0.42, off: 0.62, n: 3, fall: 13 }),
+  car({ id: 'cruiser', bike: true, power: 540, pull: 12.6, grip: 0.99, slide: 0.4, mass: 0.5, r: 0.48, off: 0.72, n: 3, fall: 18 }),
 ];
 const A = 1.35, B = 1.3, WB = A + B, IZ = 1.9, G = 9.8, DRAG = 0.00152, LIN = 0.012;
 export const TOP = 71; // 不用氮气时大约的极速 (m/s)，表上约 255 km/h
@@ -15,7 +22,7 @@ const tire = (a) => Math.sin(1.32 * Math.atan(9.5 * a)); // 约 9° 达到峰值
 // 在一个物理步里推进一辆车。env: { mu 路面附着, assist 是否辅助反打, power 动力倍率 }
 export function drive(c, dt, env) {
   const fx = Math.sin(c.yaw), fz = Math.cos(c.yaw), rx = -fz, rz = fx, vf = c.vx * fx + c.vz * fz, vr = c.vx * rx + c.vz * rz, sp = Math.abs(vf), S = c.spec, inp = c.in;
-  const mu = env.mu * S.grip * (c.flat > 0 ? 0.62 : 1), lat = mu * (13.2 + Math.min(9, sp * sp * 0.0032)); // 速度越高下压力越大
+  const mu = (env.mu + (1 - env.mu) * S.wet) * S.grip * (c.flat > 0 ? 0.62 : 1), lat = mu * (13.2 + Math.min(9, sp * sp * 0.0032)); // 速度越高下压力越大
   // 方向：打满时刚好用到前轮极限，所以手机打多少都不会“突然失控”
   const want = clamp(inp.steer, -1, 1);
   c.wheel += clamp(want - c.wheel, -dt * 7, dt * 7);
@@ -37,7 +44,7 @@ export function drive(c, dt, env) {
   fxl -= vf * sp * DRAG + vf * LIN; if (c.hold > 0) fxl -= clamp(vf * 4, -14, 14);
   // 漂移：手刹，或高速入弯时点刹车，都会让车尾松开一小会儿
   const kick = inp.hand || (brake && gas) ? 1 : 0;
-  if (brake && !c.wasBrake && Math.abs(want) > 0.35 && sp > 17) c.loose = 0.34; c.wasBrake = brake; c.loose = Math.max(0, c.loose - dt);
+  if (brake && !S.bike && !c.wasBrake && Math.abs(want) > 0.35 && sp > 17) c.loose = 0.34; c.wasBrake = brake; c.loose = Math.max(0, c.loose - dt);
   const rear = (inp.hand ? 0.5 : c.loose > 0 ? 0.6 : 1) * (kick && !inp.hand ? 0.82 : 1) * (1 - slide * (gas ? 0.13 : 0) * S.slide);
   // 轮胎侧向力
   const v0 = Math.max(sp, 3.5), aF = Math.atan2(vr + A * c.w, v0) - delta * (rev ? -1 : 1), aR = Math.atan2(vr - B * c.w, v0);
@@ -71,4 +78,4 @@ function finish(c, dt, beta, vf, vr, sp) {
   if (sp > hi && g < 6) { c.gear++; c.shift = 0.13; } else if (g > 1 && sp < lo - 3) c.gear--;
   const l2 = R[c.gear - 1] || 0, h2 = c.gear === 6 ? 84 : R[c.gear]; c.rpm += (clamp(0.34 + 0.62 * ((sp - l2 * 0.55) / (h2 - l2 * 0.55)), 0.16, 1) - c.rpm) * Math.min(1, dt * 14);
 }
-export const newState = (spec) => ({ spec, x: 0, y: 0, z: 0, yaw: 0, px: 0, py: 0, pz: 0, pyaw: 0, vx: 0, vy: 0, vz: 0, w: 0, wheel: 0, delta: 0, vf: 0, vr: 0, beta: 0, gx: 0, gy: 0, slipR: 0, slipF: 0, air: 0, nitro: 0, burn: 0, flat: 0, loose: 0, slideDir: 0, slideT: 0, slideOff: 0, wasBrake: 0, hold: 0, gear: 1, rpm: 0.2, shift: 0, s: 0, d: 0, in: { steer: 0, gas: false, brake: false, nos: false, hand: false } });
+export const newState = (spec) => ({ spec, x: 0, y: 0, z: 0, yaw: 0, px: 0, py: 0, pz: 0, pyaw: 0, vx: 0, vy: 0, vz: 0, w: 0, wheel: 0, delta: 0, vf: 0, vr: 0, beta: 0, gx: 0, gy: 0, slipR: 0, slipF: 0, air: 0, nitro: 0, burn: 0, flat: 0, loose: 0, slideDir: 0, slideT: 0, slideOff: 0, wasBrake: 0, hold: 0, gear: 1, rpm: 0.2, shift: 0, down: 0, s: 0, d: 0, in: { steer: 0, gas: false, brake: false, nos: false, hand: false } });

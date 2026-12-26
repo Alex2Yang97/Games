@@ -1,6 +1,6 @@
 // 手机方向盘
 import { COLORS, CARS } from './shared.js';
-const $ = (id) => document.getElementById(id), app = $('app');
+const $ = (id) => document.getElementById(id), app = $('app'), el = (t, s) => Object.assign(document.createElement(t), { textContent: s });
 const store = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* 无痕模式 */ } } };
 let token = store.get('token'); if (!token) { token = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join(''); store.set('token', token); }
 let joined = false, me = null, st = { phase: 'lobby' };
@@ -23,7 +23,7 @@ function receive(m) {
   else if (m.t === 'state') { st = m; render(); }
   else if (m.t === 'full') { joined = false; show('join'); $('joinmsg').textContent = '已经坐满 8 人了'; }
   else if (m.t === 'kicked') { joined = false; me = null; $('menu').hidden = true; show('join'); $('joinmsg').textContent = '你已离开比赛，可以重新上车'; }
-  else if (m.t === 'fx') { const hard = (m.k === 'crash' || m.k === 'wall') && m.p > 5, cls = m.k === 'busted' || m.k === 'flat' || hard ? 'hit' : ['takedown', 'finish', 'near'].includes(m.k) ? 'nice' : ''; if (cls) { app.classList.remove('hit', 'nice'); void app.offsetWidth; app.classList.add(cls); } navigator.vibrate?.(m.k === 'busted' ? [120, 60, 120] : m.k === 'takedown' || m.k === 'finish' ? [60, 50, 140] : m.k === 'near' ? 12 : Math.min(120, 15 + m.p * 6)); }
+  else if (m.t === 'fx') { const hard = (m.k === 'crash' || m.k === 'wall') && m.p > 5, cls = m.k === 'busted' || m.k === 'flat' || m.k === 'spill' || hard ? 'hit' : ['takedown', 'finish', 'near'].includes(m.k) ? 'nice' : ''; if (cls) { app.classList.remove('hit', 'nice'); void app.offsetWidth; app.classList.add(cls); } navigator.vibrate?.(m.k === 'busted' ? [120, 60, 120] : m.k === 'takedown' || m.k === 'finish' ? [60, 50, 140] : m.k === 'near' ? 12 : Math.min(120, 15 + m.p * 6)); }
 }
 const show = (id) => { for (const k of ['join', 'wait', 'drive']) $(k).hidden = k !== id; };
 function render() {
@@ -35,7 +35,8 @@ function render() {
   else if (st.phase === 'result') { T.textContent = `第 ${st.rank} 名`; S.textContent = `本轮 +${st.gain} 分，总分 ${st.points}，总排名第 ${st.place}`; } else if (st.phase === 'final') { T.textContent = st.place === 1 ? '总冠军！' : `总排名第 ${st.place}`; S.textContent = `总分 ${st.points}`; } else { T.textContent = me.name; S.textContent = me.captain ? '人齐后由你开始比赛' : '等待比赛开始'; }
   $('start').hidden = !(me.host && me.captain && ['lobby', 'result', 'final'].includes(st.phase)); $('start').textContent = st.phase === 'result' ? (st.round < st.rounds ? '下一轮' : '看总排名') : st.phase === 'final' ? '回到大厅' : '开始比赛';
   $('colors').hidden = inMatch; $('colors').replaceChildren(...COLORS.map((c, i) => { const b = document.createElement('button'); b.type = 'button'; b.style.setProperty('--k', c.hex); b.ariaLabel = c.name; b.setAttribute('aria-pressed', i === me.color); b.disabled = i !== me.color && me.taken.includes(i); b.onclick = () => send({ t: 'color', c: i }); return b; }));
-  $('cars').hidden = inMatch && st.phase !== 'result' && !st.wait; $('cars').replaceChildren(...CARS.map((c, i) => { const b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-pressed', i === me.car); b.append(Object.assign(document.createElement('strong'), { textContent: c.name }), Object.assign(document.createElement('small'), { textContent: c.tip })); b.onclick = () => send({ t: 'car', c: i }); return b; }));
+  $('cars').hidden = inMatch && st.phase !== 'result' && !st.wait; $('about').hidden = $('cars').hidden; $('about').replaceChildren(el('span', CARS[me.car].tip), ...['起步', '极速', '过弯', '抗撞'].map((t, k) => { const d = el('i', t), n = el('b', ''); n.style.setProperty('--v', CARS[me.car].bars[k]); d.append(n); d.ariaLabel = `${t} ${CARS[me.car].bars[k]}/5`; return d; }));
+  $('cars').replaceChildren(...CARS.map((c, i) => { const b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-pressed', i === me.car); b.append(Object.assign(new Image(), { src: `assets/thumb_${c.id}.webp`, alt: '' }), el('strong', c.name)); b.onclick = () => send({ t: 'car', c: i }); return b; }));
 }
 
 // ---- 倾斜：取重力在“屏幕右方”上的分量，竖着拿、平放、斜着拿都适用 ----
