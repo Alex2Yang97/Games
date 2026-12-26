@@ -1,7 +1,9 @@
 // 车辆物理：四轮独立悬挂 + 轮胎侧滑曲线 + 带冲量的碰撞。远处的车只做运动学，靠近或被撞才切到完整物理。
 import { CARS } from './cars.js';
 import { SURF } from './ground.js';
-import { clamp, lerp, angDiff } from './rng.js';
+import { clamp, lerp, angDiff, rng } from './rng.js';
+
+const RND = rng(72); // 用固定种子，测试才能重现
 
 const GRIP = [1, 0.95, 0.68, 0.6, 0.1, 1, 0.72], DRAG = [0, 0, 0.5, 1.3, 6, 0, 0.35];
 let nid = 1;
@@ -73,7 +75,7 @@ export class Vehicle {
   impulse(px, pz, nx, nz, o, e) { // 法线指向自己；返回接近速度
     const rx = px - this.x, rz = pz - this.z, m = this.c.mass, va = [this.vx + this.wy * rz, this.vz - this.wy * rx], ox = o ? px - o.x : 0, oz = o ? pz - o.z : 0, vb = o ? [o.vx + o.wy * oz, o.vz - o.wy * ox] : [0, 0], rvx = va[0] - vb[0], rvz = va[1] - vb[1], vn = rvx * nx + rvz * nz; if (vn > 0) return 0;
     const ra = rz * nx - rx * nz, rb = oz * nx - ox * nz, im = 1 / m + ra * ra / this.I + (o ? 1 / o.c.mass + rb * rb / o.I : 0), j = -(1 + e) * vn / im, tx = -nz, tz = nx, vt = rvx * tx + rvz * tz, ta = rz * tx - rx * tz, tb = oz * tx - ox * tz, it = 1 / m + ta * ta / this.I + (o ? 1 / o.c.mass + tb * tb / o.I : 0), jt = clamp(-vt / it, -j * 0.32, j * 0.32), jx = nx * j + tx * jt, jz = nz * j + tz * jt;
-    this.vx += jx / m; this.vz += jz / m; this.wy = clamp(this.wy + (rz * jx - rx * jz) / this.I, -5, 5); this.wake(); if (o) { o.vx -= jx / o.c.mass; o.vz -= jz / o.c.mass; o.wy = clamp(o.wy - (oz * jx - ox * jz) / o.I, -5, 5); o.wake(); } const q = Math.min(2.2, -vn * 0.09); this.wr += (Math.random() - 0.5) * q; this.wp += q * 0.4; return -vn;
+    this.vx += jx / m; this.vz += jz / m; this.wy = clamp(this.wy + (rz * jx - rx * jz) / this.I, -5, 5); this.wake(); if (o) { o.vx -= jx / o.c.mass; o.vz -= jz / o.c.mass; o.wy = clamp(o.wy - (oz * jx - ox * jz) / o.I, -5, 5); o.wake(); } const q = Math.min(2.2, -vn * 0.09); this.wr += (RND() - 0.5) * q; this.wp += q * 0.4; return -vn;
   }
   dentAt(px, pz, j) { const dx = px - this.x, dz = pz - this.z, u = (dx * this.fx + dz * this.fz) / this.hl, v = (dx * this.fz - dz * this.fx) / this.hw, a = clamp((j - 2.5) * 0.045, 0, 0.5), D = this.dents; if (Math.abs(u) > Math.abs(v) * 0.9) D[u > 0 ? 0 : 1] = Math.min(1, D[u > 0 ? 0 : 1] + a); else D[v > 0 ? 2 : 3] = Math.min(1, D[v > 0 ? 2 : 3] + a); }
   damage(a) { a /= this.tough || 1; if (this.god) a *= 0.35; this.hp = Math.max(0, this.hp - a * (this.c.cls === 'bus' ? 0.4 : this.c.off ? 0.8 : 1)); }

@@ -22,6 +22,11 @@ LOOK = {
     'f2': dict(sex=0, jaw=.85, nose=.85, brow=.3, hair='bun', top='dress', legs='dress', shoe='flat'),
     'f3': dict(sex=0, jaw=.90, nose=.88, brow=.4, hair='bob', top='bomber', legs='jeans', shoe='boot'),
     'f4': dict(sex=0, jaw=.87, nose=.8, brow=.3, hair='tail', top='shirt', legs='skirt', shoe='flat'),
+    # 剧情人物：莫姨、阿柴、白鹭、老鲸
+    'mo': dict(sex=0, jaw=.98, nose=1.0, brow=.5, hair='bun', top='shirt', legs='chino', shoe='flat', apron=1),
+    'chai': dict(sex=1, jaw=.93, nose=.92, brow=.95, hair='cap', top='tee', legs='cargo', shoe='boot'),
+    'egret': dict(sex=0, jaw=.92, nose=.92, brow=.5, hair='bob', top='bomber', legs='cargo', shoe='boot'),
+    'whale': dict(sex=1, jaw=1.2, nose=1.22, brow=1.25, hair='slick', top='suit', legs='chino', shoe='derby', stub=1),
 }
 NAMES = list(LOOK) + ['pistol', 'rifle']
 
@@ -486,6 +491,17 @@ def dress_top(M, b, s):
                 y = np.linspace(1.405, 1.03, 16)
                 ribbon(q, g, [(0, v, .16) for v in y], np.interp(y, [1.03, 1.06, 1.35, 1.385, 1.405], [.004, .066, .040, .030, .036]), DARK, .003, .004)
             M.part(tie, T, upto=1)
+    if s.get('apron'):  # 围裙：上窄下宽的一片布，贴着身体前面垂下来
+        qa, qb = curve([(.56, .208), (.70, .196), (.92, .172), (1.06, .132), (1.32, .135)]), curve([(.56, .176), (.70, .164), (.92, .136), (1.06, .108), (1.32, .125)])
+
+        def apron(x, y, z):
+            up = b.trunk(x, y, z, loose + .012)
+            u, v = qa(y) + .006 * np.sin(np.arctan2(x, z) * 7), qb(y) + .006 * np.sin(np.arctan2(x, z) * 7)
+            sk = (np.sqrt((x / u) ** 2 + (z / v) ** 2 + 1e-6) - 1) * np.minimum(u, v)
+            d = np.where(y < 1.04, smin(up, sk, .03), up)
+            w = np.where(y > 1.06, .105 - (y - 1.06) * .10, .165)
+            return smax(np.abs(d) - .0035, np.maximum(np.maximum(np.maximum(np.abs(x) - w, .02 - z), y - 1.315), .60 - y), .003)
+        M.surf(apron, (-.20, .57, .0), (.20, 1.34, .24), .0052, [1500, 420, 130], ACC, wt_dress(b))
     # 领子
     if kind in ('shirt', 'uniform', 'suit'):
         r0 = .058 if m else .050

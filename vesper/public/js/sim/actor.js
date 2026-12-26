@@ -1,6 +1,8 @@
 // 走路的人：主角、行人、警察、帮派都是同一个类。
-import { clamp, lerp, angDiff } from './rng.js';
+import { clamp, lerp, angDiff, rng } from './rng.js';
 import { SURF } from './ground.js';
+
+const RND = rng(71); // 用固定种子，测试才能重现
 
 export const GUNS = [
   { k: 'fist', zh: '拳头', en: 'Fists', cls: 0, dmg: 16, rate: 0.42 },
@@ -12,10 +14,10 @@ export const GUNS = [
 let nid = 1;
 export class Actor {
   constructor(x, y, z, yaw, look, kind = 'ped') {
-    this.id = nid++; this.kind = kind; this.x = x; this.y = y; this.z = z; this.yaw = yaw; this.look = look; this.vx = this.vy = this.vz = 0; this.on = true; this.hp = 100; this.phase = Math.random() * 6; this.move = 0; this.run = 0; this.aim = 0; this.pitch = 0; this.sit = 0; this.fall = 0; this.down = 0; this.back = false; this.air = 0; this.swim = 0; this.punch = 0; this.crouch = 0; this.kick = 0; this.car = null; this.weapon = 0; this.cool = 0; this.seed = Math.random() * 10; this.hands = 0; this.stepT = 0; this.surf = 0; this.tumble = 0; this.flail = 0; this.dead = false; this.time = 0; this.gaze = 0; this.h = kind === 'player' ? 1 : 0.94 + Math.random() * 0.1; this.phone = false; this.wx = this.wz = 0; this.climb = null;
+    this.id = nid++; this.kind = kind; this.x = x; this.y = y; this.z = z; this.yaw = yaw; this.look = look; this.vx = this.vy = this.vz = 0; this.on = true; this.hp = 100; this.phase = RND() * 6; this.move = 0; this.run = 0; this.aim = 0; this.pitch = 0; this.sit = 0; this.fall = 0; this.down = 0; this.back = false; this.air = 0; this.swim = 0; this.punch = 0; this.crouch = 0; this.kick = 0; this.car = null; this.weapon = 0; this.cool = 0; this.seed = RND() * 10; this.hands = 0; this.stepT = 0; this.surf = 0; this.tumble = 0; this.flail = 0; this.dead = false; this.time = 0; this.gaze = 0; this.h = kind === 'player' ? 1 : 0.94 + RND() * 0.1; this.phone = false; this.wx = this.wz = 0; this.climb = null;
   }
   get gun() { return GUNS[this.weapon].cls; }
-  knock(vx, vy, vz, dmg) { this.hurt(dmg); this.down = Math.max(this.down, 1.6 + Math.random() + dmg * 0.012); this.vx = vx; this.vy = vy; this.vz = vz; this.on = false; this.back = Math.sin(this.yaw) * vx + Math.cos(this.yaw) * vz < 0; this.climb = null; }
+  knock(vx, vy, vz, dmg) { this.hurt(dmg); this.down = Math.max(this.down, 1.6 + RND() + dmg * 0.012); this.vx = vx; this.vy = vy; this.vz = vz; this.on = false; this.back = Math.sin(this.yaw) * vx + Math.cos(this.yaw) * vz < 0; this.climb = null; }
   hurt(d) { if (this.dead) return; this.hp -= d * (this.armor || 1); if (this.hp <= 0) { this.hp = 0; this.dead = true; this.down = 1e9; } }
   // 期望速度 (wx, wz)；water 返回该处水面高度，没有水则为 -Infinity
   step(dt, g, water, top) {

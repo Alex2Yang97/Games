@@ -1,32 +1,11 @@
-// 剧情和零活。每个任务是一串步骤，引擎按步骤类型推进：go、take、drops、fight、lose、hunt、race、fly、wait。
+// 任务引擎：按步骤类型推进剧情（内容在 story.js）、比赛和出租车。失败后从最近的检查点重来。
 import { Actor } from './actor.js';
 import { makeVehicle } from './vehicle.js';
+import { story } from './story.js';
+import { speakTime } from './cine.js';
 import { makeLook } from '../render/looks.js';
-import { sampleEdge } from './world.js';
 import { clamp, angDiff } from './rng.js';
 
-const P = {};
-export function story(G) {
-  const S = G.w.spots, D = (k, i = 0) => G.w.buildings[S[k][i]].door, R = (x, z) => G.road(x, z), sp = S.airstrip;
-  return [
-    { id: 'm1', title: '回到暮湾', who: '莫姨', at: R(D('home').x, D('home').z), pay: 300, steps: [
-      { say: [['莫姨', '小舟，听说你回来了？面馆还给你留着位子。'], ['岑舟', '刚下船。莫姨，我这就过去。']] }, { take: 'bean', p: R(D('home').x, D('home').z), text: '坐上路边那辆黄色小车' }, { go: R(D('diner').x, D('diner').z), car: 1, text: '开车去海边的莫姨面馆' }, { say: [['莫姨', '瘦了。先吃碗面，我正好有份活儿给你。'], ['莫姨', '跑腿送餐，钱不多，干净。']] }] },
-    { id: 'm2', title: '夜宵快递', who: '莫姨', at: D('diner'), pay: 700, steps: [
-      { say: [['莫姨', '四份夜宵，凉了客人要骂人的。'], ['岑舟', '放心，我跑得比汤凉得快。']] }, { drops: [R(-600, 700), R(-120, 640), R(160, 160), R(-560, -120)], time: 285, text: '把夜宵送到四个地址' }, { say: [['莫姨', '一滴没洒！有个修车的小子想见你，叫阿柴。']] }] },
-    { id: 'm3', title: '借来的燕尾', who: '阿柴', at: D('garage'), pay: 1500, steps: [
-      { say: [['阿柴', '山上有辆燕尾 GT，是鲸帮从我客人手里"借"走的。'], ['阿柴', '你把它"借"回来。别刮花。']] }, { take: 'swallow', p: R(860, -520), text: '去东边山坡找到那辆燕尾 GT', color: '#e07b28' }, { lose: 2, text: '甩掉警察' }, { go: R(D('garage').x, D('garage').z), car: 'swallow', minHp: 35, text: '把燕尾 GT 送回阿柴的车行' }, { say: [['阿柴', '开得比偷车的还像偷车的。这把喜鹊你留着防身。']] }, { gun: 1, ammo: 60 }] },
-    { id: 'm4', title: '码头的账本', who: '阿柴', at: D('garage', 1), pay: 2200, steps: [
-      { say: [['阿柴', '鲸帮在货柜区收保护费，账本就锁在那边。'], ['岑舟', '收了莫姨多少年，今天一次算清。']] }, { fight: R(1180, 1060), n: 6, guns: [1, 1, 2], text: '去码头，解决看守' }, { grab: 1, text: '拿走账本' }, { lose: 2, text: '警察来了，先甩掉他们' }, { go: R(D('diner').x, D('diner').z), text: '把账本带给莫姨' }, { say: [['莫姨', '这上面……半条街都在给他们交钱。'], ['莫姨', '去找白鹭，她以前在电台开直升机，知道怎么把事情闹大。']] }] },
-    { id: 'm5', title: '环岛之夜', who: '白鹭', at: R(-957, 1010), pay: 3000, steps: [
-      { say: [['白鹭', '想让我帮忙？先证明你手稳。'], ['白鹭', '沿海跑一圈，三个对手，跑进前二。']] }, { race: 0, top: 2, text: '以前两名冲过终点' }, { say: [['白鹭', '行，你有资格坐我的副驾了。机场见。']] }] },
-    { id: 'm6', title: '会飞的证据', who: '白鹭', at: { x: sp.x + 40, z: sp.z - 190, y: G.g.terrain(sp.x + 40, sp.z - 190) }, pay: 3500, steps: [
-      { say: [['白鹭', '账本要送上天文台，那儿的发射塔能让全城都听见。'], ['白鹭', '飞机给你，别撞山。']] }, { take: 'heron', p: { x: sp.x + 14, z: sp.z - 170, h: 0, y: G.g.terrain(sp.x, sp.z - 170) }, text: '登上苍鹭直升机' }, { fly: [[-1100, 90, -900], [-760, 190, -1250], [-380, 250, -1180]], text: '穿过空中的光环' }, { land: { x: S.observatory.x + 30, z: S.observatory.z + 22 }, text: '在天文台降落' }, { say: [['白鹭', '信号接通了。现在全暮湾都知道鲸帮的名字。'], ['岑舟', '那他们也知道我的了。']] }] },
-    { id: 'm7', title: '最后一车货', who: '阿柴', at: D('garage', 2), pay: 4500, steps: [
-      { say: [['阿柴', '鲸帮要跑路，全部家当在一辆货车上。'], ['岑舟', '那就别让它出城。']] }, { hunt: 'cube', p: R(620, 80), text: '追上货车，把它打停' }, { lose: 3, text: '甩掉警察' }, { say: [['阿柴', '货全散了。他们老大老鲸在灯塔，等着你。']] }] },
-    { id: 'm8', title: '暮湾的光', who: '莫姨', at: D('diner'), pay: 12000, steps: [
-      { say: [['莫姨', '去吧。回来的时候，汤还是热的。']] }, { fight: { x: S.lighthouse.x + 24, z: S.lighthouse.z - 14 }, n: 9, guns: [2, 4, 3], boss: 1, text: '去灯塔，了结老鲸' }, { lose: 4, text: '离开灯塔，甩掉所有警察' }, { go: R(D('diner').x, D('diner').z), text: '回莫姨面馆' }, { say: [['莫姨', '回来啦。坐，面刚好。'], ['岑舟', '这城市，总算能睡个好觉了。']] }] },
-  ];
-}
 export function races(G) { // 路线点落在真实道路上
   const L = [['环岛之夜', 'swallow', [[-957, 1010], [-1290, 620], [-1380, 60], [-1180, -640], [-560, -1180], [300, -1180], [1000, -900], [1420, -300]]], ['旧城穿巷', 'bean', [[-700, 480], [-860, 200], [-620, -80], [-330, 120], [-420, 420], [-240, 700], [-560, 860]]], ['天文台下坡', 'comet', [[-230, -960], [-420, -820], [-120, -620], [160, -320], [60, 60], [220, 480], [0, 900]]]];
   return L.map(([name, type, pts], i) => { const p = pts.map(([x, z]) => G.road(x, z)), line = []; for (let k = 0; k < p.length - 1; k++) { const l = G.nav.polyline(G.nav.route(p[k], p[k + 1]), 9); line.push(...(k ? l.slice(1) : l)); }
@@ -40,40 +19,80 @@ export function races(G) { // 路线点落在真实道路上
 export class Missions {
   constructor(game) { this.G = game; this.list = story(game); this.races = races(game); this.cur = null; this.taxi = null; this.done = new Set(); }
   get nextStory() { return this.list.find((m) => !this.done.has(m.id)); }
-  marks() { const o = [], G = this.G; if (this.cur || this.taxi) return o; const n = this.nextStory; if (n && n.at) o.push({ k: 'mission', x: n.at.x, y: n.at.y, z: n.at.z, r: 2.6, m: n, label: n.title }); for (const r of this.races) { const p = r.pts[0]; o.push({ k: 'race', x: p.x, y: p.y, z: p.z, r: 5, race: r, label: r.name }); } return o; }
-  start(m) { this.retry = null; this.cur = { m, i: -1, ents: [], tags: [], car: null }; this.G.emit('mission', { m }); this.next(); }
+  marks() { const o = [], G = this.G; if (this.cur || this.taxi || G.cine.on || G.street?.ev?.on) return o; const n = this.nextStory; if (n && n.at) o.push({ k: 'mission', x: n.at.x, y: n.at.y ?? G.g.height(n.at.x, n.at.z), z: n.at.z, r: 2.6, m: n, label: n.title }); for (const r of this.races) { const p = r.pts[0]; o.push({ k: 'race', x: p.x, y: p.y, z: p.z, r: 5, race: r, label: r.name }); } return o; }
+  start(m, cp) {
+    const G = this.G; this.retry = null; this.cur = { m, i: -1, ents: [], tags: [], car: null, cp: null }; G.street?.drop(); G.emit('mission', { m, again: !!cp });
+    if (cp) { const c = this.cur; c.i = cp.i - 1; if (cp.hour !== undefined) G.emit('hour', { h: cp.hour }); if (cp.car) { const v = this.spawnCar(cp.car, { x: cp.x, z: cp.z, y: cp.y, h: cp.yaw }, cp.color); G.seat(G.me, v); c.car = v; } c.spot = cp.spot; }
+    this.next();
+  }
   startRace(r) { const m = { id: 'r' + r.id, title: r.name, pay: 1200 + r.id * 500, side: true, steps: [{ race: r.id, top: 3, text: '进入前三名' }] }; this.start(m); }
   get step() { return this.cur?.m.steps[this.cur.i]; }
-  fail(why) { const c = this.cur; if (!c) return; this.clean(); this.cur = null; this.G.lockStars = false; this.G.emit('fail', { why, m: c.m }); this.retry = c.m; this.retryT = 20; }
-  clean() { for (const e of this.cur.ents) { if (e.kind === 'gang') { if (!e.dead) e.gone = true; e.pin = false; } else if (e.c) { e.pin = 0; if (e !== this.G.me.car) e.mine = false; } } this.G.target = null; this.G.beacons = []; }
-  finish() { const c = this.cur, G = this.G; this.clean(); this.cur = null; const place = c.place, pay = c.m.side ? Math.round(c.m.pay * ([1, 0.5, 0.25][place - 1] || 0)) : c.m.pay; if (!c.m.side) this.done.add(c.m.id); G.earn(pay); G.emit('pass', { m: c.m, pay, place, best: c.m.side ? G.bests[c.m.steps[0].race] : 0 }); G.save(); }
+  mark(at) { // 记下检查点：人在哪、开什么车、几点钟
+    const c = this.cur, G = this.G, m = G.me, v = m.car && !m.car.kind ? m.car : null; c.cp = { i: c.i, x: m.x, z: m.z, y: m.y, yaw: v ? v.yaw : m.yaw, hour: G.hour, car: v?.type, color: v?.color, spot: c.spot, ...at };
+  }
+  fail(why) { const c = this.cur, G = this.G; if (!c) return; this.clean(); this.cur = null; G.lockStars = false; G.emit('fail', { why, m: c.m }); this.retry = { m: c.m, cp: c.cp }; this.retryT = 40; }
+  clean() { const G = this.G; for (const e of this.cur.ents) { if (e.kind === 'gang') { if (!e.dead) e.gone = true; e.pin = false; } else if (e.c) { e.pin = 0; e.mate = null; if (e.foe) { e.driver = null; e.foe = null; e.ai = null; } if (e !== G.me.car) e.mine = false; } } G.target = null; G.beacons = []; G.timer = null; G.foes = null; G.count = 0; G.freeze = false; G.bossOn = null; for (const k in G.cast.npc) G.cast.npc[k].keep = false; }
+  finish() { const c = this.cur, G = this.G; this.clean(); this.cur = null; const place = c.place, pay = c.m.side ? Math.round(c.m.pay * ([1, 0.5, 0.25][place - 1] || 0)) : c.m.pay; if (!c.m.side) this.done.add(c.m.id); G.earn(pay); G.emit('pass', { m: c.m, pay, place, best: c.m.side ? G.bests[c.m.steps[0].race] : 0, next: c.m.side ? null : this.nextStory }); G.save(); }
+  refloat(v) { // 任务车掉进水里：捞回最近的岸上公路，不让玩家白跑一趟
+    const G = this.G; let p = G.road(v.x, v.z); for (let i = 0; i < 24 && G.cars.some((o) => o !== v && !o.gone && Math.hypot(o.x - p.x, o.z - p.z) < 6); i++) { const a = i * 1.9, d = 12 + i * 5; p = G.road(v.x + Math.cos(a) * d, v.z + Math.sin(a) * d); } Object.assign(v, { x: p.x, y: p.y + 0.3, z: p.z, yaw: p.h, pitch: 0, roll: 0, vx: 0, vy: 0, vz: 0, wy: 0, sink: 0, air: 0, burnt: 0, hp: Math.max(v.hp, 55) }); v.place(G.g); const m = G.me; m.x = v.x; m.y = v.y; m.z = v.z; G.focus.x = v.x; G.focus.y = v.y; G.focus.z = v.z; G.emit('refloat');
+  }
   spawnCar(type, p, color) { const v = makeVehicle(type, p.x, p.y + 0.2, p.z, p.h || 0, color); const near = (o) => { const dx = o.x - p.x, dz = o.z - p.z, f = dx * v.fx + dz * v.fz, s = dx * v.fz - dz * v.fx; return Math.hypot(dx, dz) < 5.5 || (f > 0 && f < 16 && Math.abs(s) < 2.4); }; /* 车头前面也要空出来，不然一上车就被堵住 */ for (const o of this.G.cars) if (o !== this.G.me.car && !o.pin && !this.cur?.ents.includes(o) && near(o)) { o.gone = true; if (o.spot) { o.spot.v = null; o.spot.until = this.G.time + 300; } } v.place(this.G.g); v.mine = true; v.pin = 1; this.G.cars.push(v); this.cur?.ents.push(v); return v; }
-  gang(p, n, guns, boss) { const G = this.G, out = []; for (let i = 0; i < n; i++) { const a = i / n * 6.283, r = 6 + (i % 3) * 5; let x = p.x + Math.cos(a) * r, z = p.z + Math.sin(a) * r; const o = { x, z }; G.g.pushCircle(o, 0.5, p.y + 0.3, p.y + 1.7); const c = new Actor(o.x, G.g.height(o.x, o.z, p.y + 3), o.z, G.R() * 6, makeLook(G.R, 'gang'), 'gang'); c.weapon = guns[i % guns.length]; c.hp = 85; c.pin = true; if (boss && !i) { c.hp = 320; c.boss = true; c.h = 1.12; c.weapon = 4; } G.people.push(c); this.cur.ents.push(c); out.push(c); } return out; }
+  talk(L) { if (L?.length) this.G.emit('say', { lines: L }); }
+  ride(who) { const c = this.cur, v = c.car; if (!v) return; this.G.cast.drop(who); v.mate = who; }
   next() {
-    const c = this.cur, G = this.G; c.i++; c.t = 0; G.target = null; G.beacons = []; G.lockStars = false; const s = this.step; if (!s) { this.finish(); return; } c.data = {}; const d = c.data; if (s.text) G.emit('goal', { text: s.text });
-    if (s.say) { G.emit('say', { lines: s.say }); d.t = s.say.reduce((a, l) => a + 1.6 + l[1].length * 0.115, 0); }
-    if (s.take) { d.v = c.car = this.spawnCar(s.take, s.p, s.color); G.target = d.v; }
-    if (s.go) G.target = s.go; if (s.land) { const y = G.g.height(s.land.x, s.land.z); G.target = { ...s.land, y }; }
-    if (s.drops) { d.left = s.drops.slice(); d.time = s.time; G.target = d.left[0]; } if (s.fight) { const y = G.g.height(s.fight.x, s.fight.z, 60); G.target = { ...s.fight, y }; }
-    if (s.grab) { const p = c.spot || G.me; G.target = { x: p.x, y: p.y, z: p.z }; } if (s.lose) { G.police.set(Math.max(G.police.stars, s.lose)); } if (s.gun) { G.give(s.gun, s.ammo); this.next(); return; }
+    const c = this.cur, G = this.G; c.i++; c.t = 0; G.target = null; G.beacons = []; G.timer = null; G.lockStars = false; const s = this.step; if (!s) { this.finish(); return; } c.data = {}; const d = c.data; if (s.cp) this.mark(); if (s.text) G.emit('goal', { text: s.text }); if (s.talk) G.later(1.2, () => { if (this.cur === c && this.step === s) this.talk(s.talk); });
+    if (s.scene) { for (const v of G.cars) v.mate = null; const L = typeof s.say === 'function' ? s.say(G) : s.say; G.cine.start(s.scene, L); return; }
+    if (s.credits) { G.ended = true; G.emit('credits'); G.cine.start({ ...s.credits, credits: 1 }, s.credits.shots.map((q) => ['', '', { hold: 8.5, cam: q }])); return; }
+    if (s.say) { this.talk(s.say); d.t = s.quick ? 0.6 : s.say.reduce((a, l) => a + speakTime(l[1]), 0); }
+    if (s.take) { d.v = c.car = this.spawnCar(s.take, s.p, s.color); d.v.mine = true; G.target = d.v; }
+    if (s.go) { G.target = s.go; if (s.time) d.time = s.time; } if (s.ride && c.car && !s.take) this.ride(s.ride); if (s.land) { const y = G.g.height(s.land.x, s.land.z); G.target = { ...s.land, y }; }
+    if (s.drops) { d.left = s.drops.map(([x, z, who, say]) => { const p = G.road(x, z), l = p.e.half + 1.5; return { ...p, who, say, px: p.cx - p.dz * l * p.side, pz: p.cz + p.dx * l * p.side }; }); d.time = s.time; G.target = d.left[0]; }
+    if (s.fight) { const y = G.g.height(s.fight.x, s.fight.z, 60); G.target = { ...s.fight, y }; }
+    if (s.hold) { for (const v of G.cars) v.mate = null; const y = G.g.height(s.hold.x, s.hold.z, 1e3); d.p = { ...s.hold, y }; d.w = -1; d.wait = 3; for (const k in s.cast) { const q = s.cast[k], a = G.cast.put(k, q.x, q.z, q.y, q.h); if (a) a.keep = true; } }
+    if (s.chase || s.hunters) { const n = s.chase || s.hunters; d.cars = []; d.want = n; d.sp = s.chase ? 0.4 : 5; }
+    if (s.act) { const a = typeof s.act === 'string' ? G.cast.npc[s.act] || G.cast.put(s.act, c.spot.x, c.spot.z, c.spot.y, 0) : { ...s.act, y: G.g.height(s.act.x, s.act.z, 1e3) }; if (a.name) a.keep = true; d.p = a; G.target = { x: a.x, y: a.y, z: a.z }; }
+    if (s.grab) { const p = c.spot || G.me; G.target = { x: p.x, y: p.y, z: p.z }; } if (s.lose) { G.police.set(Math.max(G.police.stars, s.lose)); } if (s.gun) { G.give(s.gun, s.ammo); if (s.unlock) { G.unlock[s.unlock] = true; G.style.nitro = 1; G.emit('unlock', { k: s.unlock }); } this.next(); return; }
     if (s.hunt) { const v = this.spawnCar(s.hunt, s.p, '#26282d'); v.driver = { npc: true }; v.ai = { hunt: true, off: 2.5 }; v.tough = 2.2; d.v = v; G.target = v; } if (s.fly) { d.k = 0; this.ring(s); }
+    if (s.fate) { const b = c.boss; if (!b || b.gone || b.dead) { G.choice = 'kill'; this.next(); return; } d.b = b; G.target = { x: b.x, y: b.y, z: b.z }; this.talk([['老鲸', '停手……停手。你跟你爸一个样，非要管这盏灯。'], ['岑舟', '他救了二十三个人。你一个都没救。']]); }
     if (s.race !== undefined) { const r = this.races[s.race]; d.r = r; d.k = 1; d.go = 3.5; d.riv = []; const m = G.me, p0 = r.line; let car = m.car; if (!car || !car.c.wb) { const q = r.pts[0]; car = this.spawnCar(r.type, q); G.seat(m, car); } const grid = (i) => { const a = p0[Math.min(p0.length - 2, 1 + (i >> 1))], b = p0[Math.min(p0.length - 1, 2 + (i >> 1))], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, fx = (b[0] - a[0]) / l, fz = (b[1] - a[1]) / l, o = i % 2 ? 2.2 : -2.2; return { x: a[0] - fz * o, z: a[1] + fx * o, y: a[2], h: Math.atan2(fx, fz) }; }; const put = (v, i) => { const g = grid(i); v.x = g.x; v.z = g.z; v.y = g.y + 0.3; v.yaw = g.h; v.vx = v.vy = v.vz = v.wy = 0; v.pitch = v.roll = 0; v.place(G.g); v.wake(); }; for (const o of G.cars) if (o !== car && !o.mine && Math.hypot(o.x - p0[2][0], o.z - p0[2][1]) < 75) { o.gone = true; if (o.spot) { o.spot.v = null; o.spot.until = G.time + 300; } } G.cars = G.cars.filter((o) => !o.gone); put(car, 0); car.hp = Math.max(car.hp, 70); const pool = r.type === 'bean' ? ['bean', 'adagio', 'bean'] : ['swallow', 'swallow', 'comet']; for (let i = 0; i < 3; i++) { const g = grid(i + 1), v = this.spawnCar(pool[i], g, ['#d9b23a', '#7b3fa0', '#dfe3e6'][i]); put(v, i + 1); v.driver = { npc: true }; v.ai = { race: true, path: r.line.slice(1), i: 2 + (i + 1 >> 1), off: i - 1, skill: (this.cur.m.side ? 0.86 : 0.78) + i * 0.045 }; v.pin = 1; v.tough = 5; d.riv.push(v); } G.gpsLine = r.line; G.target = r.pts[1]; G.emit('ready'); }
   }
   ring(s) { const d = this.cur.data, p = s.fly[d.k]; this.G.target = { x: p[0], y: p[1], z: p[2], air: true }; this.G.beacons = [{ x: p[0], y: p[1], z: p[2], ring: true }]; }
   near(p, r) { const m = this.G.me; return Math.hypot(m.x - p.x, m.z - p.z) < r; }
+  pack(s, d, dt) { // 追兵：数量不够就补，全部打废或甩远才算脱身
+    const G = this.G, L = d.cars; if ((d.sp -= dt) < 0 && L.length < d.want) { d.sp = 2.2; const v = G.mob.car(s.type || (L.length % 2 ? 'rhino' : 'adagio')); if (v) { L.push(v); this.cur.ents.push(v); } }
+    let live = 0; for (const v of L) { if (v.gone || v.hp <= 12 || v.sink > 1 || !v.driver) { if (v.foe) { v.foe = null; v.ai = null; v.in.gas = 0; v.driver = null; G.emit('wreck', { v }); } continue; } live++; } G.count = live; return live;
+  }
   update(dt) {
-    if (this.taxi) this.cab(dt); const c = this.cur, G = this.G, m = G.me; if (!c) return; const s = this.step, d = c.data; c.t += dt; if (m.dead) { this.fail('你倒下了'); return; } if (c.car && c.car.hp <= 0 && c.m.steps.slice(c.i).some((q) => q.take || (q.car && q.car !== 1) || q.fly || q.land)) { this.fail('车毁了'); return; }
-    if (s.say) { if (c.t > d.t || G.skip) this.next(); }
-    else if (s.take) { if (m.car === d.v) this.next(); }
-    else if (s.go) { if (s.car && s.car !== 1) G.target = m.car === c.car ? s.go : c.car; if (this.near(s.go, 6) && Math.hypot(m.vx, m.vz) < 6 && (!s.car || (s.car === 1 ? m.car : m.car === c.car))) { if (s.minHp && c.car.hp < s.minHp) this.fail('车损太严重了'); else if (G.police.stars) { if (!d.warn) { d.warn = 1; G.emit('goal', { text: '先甩掉警察' }); } } else this.next(); } }
+    if (this.taxi) this.cab(dt); const c = this.cur, G = this.G, m = G.me; if (!c || G.cine.on) return; const s = this.step, d = c.data; c.t += dt; if (m.dead) { this.fail('你倒下了'); return; } { const v = m.car; if (v && v === c.car && !v.kind && v.sink > 1.3 && v.hp > 0) this.refloat(v); } if (c.car && c.car.hp <= 0 && c.m.steps.slice(c.i).some((q) => q.take || (q.car && q.car !== 1) || q.fly || q.land)) { this.fail('车毁了'); return; }
+    if (s.hunters) this.pack(s, d, dt);
+    if (s.scene || s.credits) this.next();
+    else if (s.say) { if (c.t > d.t) this.next(); }
+    else if (s.take) { if (m.car === d.v) { if (s.ride) this.ride(s.ride); this.next(); } }
+    else if (s.go) {
+      if (s.time) { d.time -= dt; G.timer = d.time; if (d.time <= 0) { this.fail('时间到了'); return; } }
+      if (s.car && s.car !== 1) G.target = m.car === c.car ? s.go : c.car; if (this.near(s.go, 6.5) && Math.hypot(m.vx, m.vz) < 7 && (!s.car || (s.car === 1 ? m.car : m.car === c.car))) { if (s.minHp && c.car.hp < s.minHp) this.fail('车损太严重了'); else if (G.police.stars && !s.time) { if (!d.warn) { d.warn = 1; G.emit('goal', { text: '先甩掉警察' }); } } else this.next(); } }
     else if (s.land) { if (m.car && this.near(s.land, 16) && m.car.alt < 0.3) this.next(); }
-    else if (s.drops) { d.time -= dt; G.timer = d.time; if (d.time <= 0) { this.fail('时间到了'); return; } if (this.near(d.left[0], 7) && Math.hypot(m.vx, m.vz) < 9) { d.left.shift(); G.emit('drop', { n: d.left.length }); if (d.left.length) G.target = d.left[0]; else this.next(); } }
-    else if (s.fight) { if (!d.gang) { if (this.near(s.fight, 130)) { d.gang = this.gang({ ...G.target }, s.n, s.guns, s.boss); } } else { const L = d.gang.filter((g) => !g.dead); G.count = L.length; let near = null, nd = 1e9; for (const g of L) { const q = Math.hypot(g.x - m.x, g.z - m.z); if (q < nd) { nd = q; near = g; } } G.foes = L; if (!L.length) { G.count = 0; G.foes = null; c.spot = { x: s.fight.x, y: G.g.height(s.fight.x, s.fight.z, 60), z: s.fight.z }; this.next(); } else if (nd < 60 && near) G.target = near; } }
+    else if (s.drops) { d.time -= dt; G.timer = d.time; if (d.time <= 0) { this.fail('时间到了'); return; } const p = d.left[0]; if (p.who && !p.on && this.near(p, 110)) { p.on = G.cast.put(p.who, p.px, p.pz, p.y, Math.atan2(p.cx - p.px, p.cz - p.pz)); if (p.on) p.on.wait = true; } if (this.near(p, 7.5) && Math.hypot(m.vx, m.vz) < 9) { d.left.shift(); this.talk(p.say); if (p.on) p.on.wave = 3; G.emit('drop', { n: d.left.length }); if (d.left.length) G.target = d.left[0]; else this.next(); } }
+    else if (s.chase) { const n = this.pack(s, d, dt); if (c.t > 8 && !n) d.free = (d.free || 0) + dt; else { let far = 1e9; for (const v of d.cars) if (v.foe) far = Math.min(far, Math.hypot(v.x - m.x, v.z - m.z)); if (c.t > 10 && far > 165) d.free = (d.free || 0) + dt; else d.free = 0; } if (d.free > 1.5) { for (const v of d.cars) if (v.foe) { v.foe = null; v.ai = null; v.driver = null; v.pin = 0; } G.count = 0; G.emit('clear', { k: 'gang' }); this.next(); } }
+    else if (s.fight) this.brawl(s, d, dt);
+    else if (s.hold) this.hold(s, d, dt);
+    else if (s.act) { const p = d.p; if (this.near(p, 2.7) && !m.car) { G.prompt = { key: 'E', text: s.key }; if (G.I?.act) { if (p.name) { p.kneel = 0; } G.emit('grab'); this.next(); } } }
+    else if (s.fate) { const b = d.b; if (b.dead || b.gone) { G.choice = 'kill'; this.next(); return; } if (this.near(b, 3) && !m.car) { G.prompt = { key: 'E', text: '把他交给警察', extra: '或者开枪' }; if (G.I?.act) { G.choice = 'law'; b.hands = 1; b.caught = true; G.emit('grab'); this.talk([['岑舟', '你的账，留给法官去算。']]); this.next(); } } }
     else if (s.grab) { if (this.near(G.target, 2.4)) { G.emit('grab'); this.next(); } }
     else if (s.lose) { if (!G.police.stars) this.next(); }
-    else if (s.hunt) { const v = d.v, q = Math.hypot(v.x - m.x, v.z - m.z), a = v.ai; if (v.hp <= 25 || v.sink > 1) { v.driver = null; v.in.gas = 0; v.ai = null; G.target = null; this.next(); return; } if (q > 420 && c.t > 25) { this.fail('货车逃走了'); return; } if (c.t < 6 && q > 150 && !d.woke) { v.in.brake = 1; } else { if (!a.path || a.i >= a.path.length - 2) { let n; for (let i = 0; i < 12; i++) { n = G.R.pick(G.w.nodes); if (Math.hypot(n.x - m.x, n.z - m.z) > 700 && n.zone !== 'peak') break; } a.path = G.nav.polyline(G.nav.route({ x: v.x, z: v.z }, n), 9); a.i = 0; } if (q < 150) d.woke = 1; if (d.woke) G.traffic.follow(v, dt, q < 60 ? 23 : 18); else v.in.brake = 1; } }
+    else if (s.hunt) { const v = d.v, q = Math.hypot(v.x - m.x, v.z - m.z), a = v.ai; if (v.hp <= 25 || v.sink > 1) { v.driver = null; v.in.gas = 0; v.ai = null; G.target = null; for (const e of d.cars || []) if (e.foe) { e.foe = null; e.ai = null; e.driver = null; } this.next(); return; } if (q > 420 && c.t > 25) { this.fail('货车逃走了'); return; } if (c.t < 6 && q > 150 && !d.woke) { v.in.brake = 1; } else { if (!a.path || a.i >= a.path.length - 2) { let n; for (let i = 0; i < 12; i++) { n = G.R.pick(G.w.nodes); if (Math.hypot(n.x - m.x, n.z - m.z) > 700 && n.zone !== 'peak') break; } a.path = G.nav.polyline(G.nav.route({ x: v.x, z: v.z }, n), 9); a.i = 0; } if (q < 150) d.woke = 1; if (d.woke) G.traffic.follow(v, dt, q < 60 ? 23 : 18); else v.in.brake = 1; } }
     else if (s.fly) { const p = s.fly[d.k]; if (Math.hypot(m.x - p[0], m.y - p[1], m.z - p[2]) < 20) { G.emit('gate'); if (++d.k >= s.fly.length) this.next(); else this.ring(s); } }
     else if (s.race !== undefined) this.race(s, d, dt);
+  }
+  // 清场：靠近才布置人手；人数减半时叫来增援；头目不会当场死，会跪下认输
+  brawl(s, d, dt) {
+    const G = this.G, c = this.cur, m = G.me; if (!d.gang) { if (this.near(s.fight, s.near || 130)) { this.mark({ car: null }); const p = { ...G.target }; { const o = { x: p.x, z: p.z }; G.g.pushCircle(o, 0.6, p.y + 0.3, p.y + 1.7); c.spot = { x: o.x, y: G.g.height(o.x, o.z, p.y + 1), z: o.z }; } for (const k in s.cast) { const a = G.cast.put(k, c.spot.x, c.spot.z, c.spot.y, 0); if (a) { a.keep = true; Object.assign(a, s.cast[k]); } } d.gang = G.mob.squad(p, s.n, s.guns, s.boss, this.cur.ents); if (s.boss) c.boss = d.gang[0]; } return; }
+    const L = d.gang.filter((g) => !g.dead && !g.yield); G.count = L.length; G.foes = L; if (s.then && !d.more && L.length <= Math.floor(s.n / 2)) { d.more = 1; const v = G.mob.van(c.spot, s.then.n, s.then.guns, this.cur.ents, d.gang); if (!v) d.gang.push(...G.mob.squad(c.spot, s.then.n, s.then.guns, 0, this.cur.ents, 30)); this.talk(s.then.say); G.emit('wave', { n: 2 }); return; }
+    if (d.more && d.gang.some((g) => g.c && g.foe)) { G.count = L.length; } let near = null, nd = 1e9; for (const g of L) { const q = Math.hypot(g.x - m.x, g.z - m.z); if (q < nd) { nd = q; near = g; } } const vans = G.mob.pending(d.gang); if (!L.length && !vans) { G.count = 0; G.foes = null; this.next(); } else if (near && nd < 60) G.target = near; else if (near) G.target = { x: near.x, y: near.y, z: near.z };
+  }
+  hold(s, d, dt) { // 坚守：一波波来人，离开太久算失败
+    const G = this.G, m = G.me, far = Math.hypot(m.x - d.p.x, m.z - d.p.z); d.gang ||= []; const L = d.gang.filter((g) => !g.dead), vans = G.mob.pending(d.gang); G.count = L.length; G.foes = L; if (far > 90) { d.away = (d.away || 0) + dt; if (d.away > 14) { this.fail('你离开了'); return; } } else d.away = 0; G.target = far > 45 ? d.p : null; let near = null, nd = 1e9; for (const g of L) { const q = Math.hypot(g.x - m.x, g.z - m.z); if (q < nd) { nd = q; near = g; } } if (near && far <= 45) G.target = near;
+    if (!L.length && !vans) { if (d.w >= s.waves.length - 1) { if ((d.wait -= dt) < 0) { G.count = 0; G.foes = null; this.next(); } return; } if ((d.wait -= dt) < 0) { d.w++; d.wait = 1.6; if (d.w) this.mark({ car: null }); const [n, guns] = s.waves[d.w]; if (!G.mob.van(d.p, n, guns, this.cur.ents, d.gang)) d.gang.push(...G.mob.squad(d.p, n, guns, 0, this.cur.ents, 38, true)); G.emit('wave', { n: d.w + 1, m: s.waves.length }); } }
   }
   race(s, d, dt) {
     const G = this.G, m = G.me, r = d.r; if (d.go > 0) { const b = Math.ceil(d.go); d.go -= dt; if (Math.ceil(d.go) !== b && b <= 4) G.emit('count', { n: Math.ceil(d.go) }); G.freeze = d.go > 0; if (d.go > 0) return; } G.freeze = false; d.time = (d.time || 0) + dt; G.timer = d.time; if (!m.car) { d.foot = (d.foot || 0) + dt; if (d.foot > 15) { this.fail('你离开了比赛'); return; } } else d.foot = 0;

@@ -9,3 +9,6 @@ export function makeLook(r, kind) {
   const male = r.chance(0.5) ? 1 : 0, m = r.pick(male ? ['m1', 'm1', 'm2', 'm2', 'm3', 'm4'] : ['f1', 'f1', 'f2', 'f3', 'f4']), c = [r.pick(SK), r.pick(HR), r.pick(TP), r.pick(PT), r.pick(SH), r.pick(AC)]; if (m === 'm3') { c[2] = c[3] = r.pick(SUIT); c[4] = r.pick(LE); c[5] = WH; } else if (m === 'm2' || m === 'f4' || m === 'f3') c[4] = r.pick(LE);
   return { m, c, male, stub: male ? M[m].stub : 0 };
 }
+// 剧情人物有固定的长相；没有专属模型的配角借用路人造型
+const C = { '莫姨': ['mo', '#e0ae8c', '#b9b4ac', '#4d7a78', '#3a3f48', '#4a3a30', '#efe4cc', 0], '阿柴': ['chai', '#c98f66', '#1a1412', '#d98a2b', '#3e4a45', '#2a2320', '#2c5f73', 1], '白鹭': ['egret', '#edc4a4', '#dcd9d2', '#2f4a3f', '#2a2d33', '#1a1a1a', '#e6dfcf', 0], '老鲸': ['whale', '#d2a07c', '#8d8a86', '#e4dccb', '#ddd3c0', '#3a2418', '#23262c', 1], '海叔': ['m2', '#b97f58', '#b8b2aa', '#5b8fa0', '#5a4a3c', '#241812', '#e6dfcf', 1], '小满': ['f4', '#f0c8a8', '#2e1f18', '#e8f0ee', '#5b8fa0', '#e2ded6', '#ffffff', 0], '老街坊': ['m3', '#dba680', '#b8b2aa', '#4f5a50', '#4f5a50', '#241812', '#dedad0', 1], '收账人': ['gang', '#dba680', '#1a1412', '#5b5178', '#17171b', '#e2ded6', '#dedad0', 1] };
+export const castLook = (n) => { const q = C[n]; return q && { m: q[0], c: q.slice(1, 7).map(lin), male: q[7], stub: n === '老鲸' || n === '海叔' || n === '收账人' ? 1 : 0 }; };
