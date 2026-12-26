@@ -280,6 +280,13 @@ def wt_top(b):
     return g
 
 
+def wt_bare(p):  # 露出来的整条手臂连着手，只跟手臂走
+    x, y, z = p.T
+    ua, fa = np.where(x > 0, LUA, RUA), np.where(x > 0, LFA, RFA)
+    low = y < 1.24
+    return np.where(low, ua, CHEST), np.where(low, fa, ua), np.where(low, step(1.195, 1.085, y), np.maximum(step(1.36, 1.26, y), step(.095, .205, np.abs(x))))
+
+
 def wt_leg(p):
     x, y, z = p.T
     L = x > 0
@@ -479,7 +486,7 @@ def dress_top(M, b, s):
     if short:  # 露出的手臂
         hd_ = hand(1 if m else .91)
         fa = lambda x, y, z: smin(np.maximum(np.maximum(np.maximum(b.arm(x, y, z, -.001 - .005 * step(1.0, .93, y)), y - (end + .06)), .165 - np.abs(x)), .925 - y), hd_(x, y, z), .035)
-        M.surf(fa, (.15, .72, -.09), (.34, end + .07, .10), .0036, [2300, 560, 110], SKIN, W, mirror=True)
+        M.surf(fa, (.15, .72, -.09), (.34, end + .07, .10), .0036, [2300, 560, 110], SKIN, wt_bare, mirror=True)
     else:
         M.surf(hand(1 if m else .91), (.19, .74, -.06), (.30, .97, .10), .0034, [1500, 340, 60], SKIN, wt_side(LFA, RFA), mirror=True)
     # 内搭

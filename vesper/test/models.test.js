@@ -6,12 +6,14 @@ import { parse } from '../public/js/render/models.js';
 import { CAR_MODELS } from '../public/js/render/cars.js';
 import { PEOPLE_MODELS } from '../public/js/render/people.js';
 import { PROP_MODELS } from '../public/js/render/props.js';
+import { ROOM_MODELS } from '../public/js/render/rooms.js';
+import { LIFE_MODELS } from '../public/js/render/life.js';
 import { makeLook } from '../public/js/render/looks.js';
 import { rng } from '../public/js/sim/rng.js';
 import { CARS } from '../public/js/sim/cars.js';
 
 const dir = new URL('../public/models/', import.meta.url), load = (k) => { const b = fs.readFileSync(new URL(k + '.bin', dir)); return parse(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)); };
-const all = [...CAR_MODELS, ...PEOPLE_MODELS, ...PROP_MODELS], M = Object.fromEntries(all.map((k) => [k, load(k)]));
+const all = [...CAR_MODELS, ...PEOPLE_MODELS, ...PROP_MODELS, ...ROOM_MODELS, ...LIFE_MODELS], M = Object.fromEntries(all.map((k) => [k, load(k)]));
 const span = (m, a) => { let lo = 1e9, hi = -1e9; const { pos } = m.arr; for (let i = a; i < pos.a.length; i += 4) { lo = Math.min(lo, pos.a[i]); hi = Math.max(hi, pos.a[i]); } return [lo * m.meta.scale, hi * m.meta.scale]; };
 test('游戏用到的模型都在，没有多余的文件', () => { assert.deepEqual(fs.readdirSync(dir).filter((f) => f.endsWith('.bin')).map((f) => f.slice(0, -4)).sort(), [...all].sort()); });
 test('索引不越界，三级细节越远三角形越少', () => {
@@ -25,3 +27,4 @@ test('人物的骨骼和分区编号有效，每种外观都有对应造型', ()
   const r = rng(7); for (const kind of ['', '', '', 'cop', 'gang', 'player']) for (let i = 0; i < 60; i++) { const l = makeLook(r, kind); assert.ok(M['p_' + l.m], l.m); assert.equal(l.c.length, 6); for (const c of l.c) assert.ok(c.length === 3 && c.every(Number.isFinite), l.m); }
 });
 test('街道设施的材质表完整', () => { for (const k of PROP_MODELS) { const { mat } = M[k].arr, T = M[k].meta.tab; for (let i = 0; i < mat.a.length; i += 4) if (T[mat.a[i]]?.length !== 7) assert.fail(`${k} 材质 ${mat.a[i]}`); } });
+test('露出来的手和前臂只跟着手臂动', () => { for (const k of PEOPLE_MODELS) { if (/pistol|rifle/.test(k)) continue; const { pos, mat } = M[k].arr, s = M[k].meta.scale; let n = 0, bad = 0; for (let i = 0; i < pos.a.length; i += 4) { const x = Math.abs(pos.a[i] * s), y = pos.a[i + 1] * s; if (x > 0.215 && y > 0.74 && y < 0.9 && mat.a[i] === 0) { n++; if (![4, 6].includes(mat.a[i + 2] >> 4)) bad++; } } assert.ok(bad < n * 0.02, `${k} ${bad}/${n}`); } });

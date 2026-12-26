@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { G, lit, depthOf } from './gfx.js';
 import { Shape } from './shape.js';
 import { rng } from '../sim/rng.js';
-import { HALF, SIZE } from '../sim/world.js';
+import { HALF, SIZE, CELL, N, NX } from '../sim/world.js';
 
 function leafTex(kind) { // 一张卡片是一根带叶的小枝，v=0 是枝条根部
   const S = 512, cv = document.createElement('canvas'); cv.width = cv.height = S; const c = cv.getContext('2d'), r = rng(kind * 17 + 3); c.clearRect(0, 0, S, S); c.lineCap = 'round';
@@ -78,4 +78,21 @@ export class Trees {
     for (let i = a - 2; i <= a + 2; i++) for (let j = b - 2; j <= b + 2; j++) { const cl = this.cells.get(i * 100 + j); if (cl) for (const p of cl) { const d = Math.hypot(p.x - x, p.z - z), l = d < FINE && n[p.sp][0] < CAP[0] ? 0 : 1; if (p.gone || d > NEAR + 14 || n[p.sp][l] >= CAP[l]) continue; const c = Math.cos(p.rot) * p.k, s = Math.sin(p.rot) * p.k, o = n[p.sp][l]++ * 16; for (const m of this.near[p.sp][l]) { const e = m.instanceMatrix.array; e[o] = c; e[o + 1] = 0; e[o + 2] = -s; e[o + 3] = 0; e[o + 4] = 0; e[o + 5] = p.k; e[o + 6] = 0; e[o + 7] = 0; e[o + 8] = s; e[o + 9] = 0; e[o + 10] = c; e[o + 11] = 0; e[o + 12] = p.x; e[o + 13] = p.y; e[o + 14] = p.z; e[o + 15] = 1; } } }
     this.near.forEach((t, k) => t.forEach((q, l) => q.forEach((m) => { const c = n[k][l]; m.count = c; m.visible = c > 0; if (!c) return; m.instanceMatrix.clearUpdateRanges(); m.instanceMatrix.addUpdateRange(0, c * 16); m.instanceMatrix.needsUpdate = true; })));
   }
+}
+
+export class Shrubs { // 灌木丛：和草一样贴着镜头循环摆放，按草地范围和噪声成片长
+  constructor(gfx, terrain) {
+    const R = 150, n = 5200, r = rng(41), L = new Shape(), card = (o, d, l, w, roll) => { const s = V3(0, 1, 0).cross(d); if (s.lengthSq() < 1e-3) s.set(1, 0, 0); s.normalize().applyAxisAngle(d, roll); const e = o.clone().addScaledVector(d, l), P = (b, q) => b.clone().addScaledVector(s, q * w / 2).toArray(), N1 = (p) => { const h = Math.hypot(p[0], p[1] + 0.1, p[2]) || 1; return [p[0] / h * 0.8, 0.45 + p[1] / h * 0.6, p[2] / h * 0.8]; }, a = P(o, -1), b = P(o, 1), c = P(e, 1), f = P(e, -1); L.set([1, 1, 1]); L.m.identity(); L.tri([a, b, c], [N1(a), N1(b), N1(c)], [[0, 0], [1, 0], [1, 1]]); L.tri([a, c, f], [N1(a), N1(c), N1(f)], [[0, 0], [1, 1], [0, 1]]); };
+    for (let i = 0; i < 15; i++) { const a = i * 2.39996, u = 0.15 + 0.85 * ((i % 5) / 4), d = V3(Math.cos(a) * Math.sqrt(1.1 - u * u * 0.9), u, Math.sin(a) * Math.sqrt(1.1 - u * u * 0.9)).normalize(); card(V3(d.x * 0.12, 0.02 + r() * 0.12, d.z * 0.12), d, r.range(0.75, 1.05), r.range(0.75, 1), r() * 3); }
+    const g0 = L.done(), g = new THREE.InstancedBufferGeometry(); for (const k in g0.attributes) g.setAttribute(k, g0.attributes[k]); if (g0.index) g.setIndex(g0.index); const a = new Float32Array(n * 4); for (let i = 0; i < n; i++) { a[i * 4] = r() * R * 2; a[i * 4 + 1] = r() * R * 2; a[i * 4 + 2] = r() * 6.283; a[i * 4 + 3] = r(); } g.setAttribute('aG', new THREE.InstancedBufferAttribute(a, 4)); g.instanceCount = this.n = n;
+    const mat = lit({ map: leafTex(0), alphaTest: 0.35, side: THREE.DoubleSide, roughness: 0.8 }, {
+      u: { ...terrain.u, uC: terrain.gc }, vp: 'attribute vec4 aG; uniform sampler2D tH, tN, uNoise; uniform vec3 uC; uniform float uTime; varying vec4 vS;',
+      vn: `vec2 gb = aG.xy + floor( ( uC.xy - aG.xy + ${R}. ) / ${R * 2}. ) * ${R * 2}.; float cg = cos( aG.z ), sg = sin( aG.z ); objectNormal = normalize( vec3( objectNormal.x * cg + objectNormal.z * sg, objectNormal.y, objectNormal.z * cg - objectNormal.x * sg ) );`,
+      vb: `vec2 gt = ( ( gb + ${HALF}. ) / ${CELL}. + .5 ) / vec2( ${NX}., ${N}. ); vec4 gm = texture2D( tN, gt ); float gy = texture2D( tH, gt ).r, gd = distance( vec3( gb.x, gy, gb.y ), cameraPosition ), cl = texture2D( uNoise, gb * .0061 ).r * .6 + texture2D( uNoise, gb * .027 + .3 ).g * .4;
+float edge = min( min( texture2D( tN, gt + vec2( 2.2, 0. ) / vec2( ${NX}., ${N}. ) ).a, texture2D( tN, gt - vec2( 2.2, 0. ) / vec2( ${NX}., ${N}. ) ).a ), min( texture2D( tN, gt + vec2( 0., 2.2 ) / vec2( ${NX}., ${N}. ) ).a, texture2D( tN, gt - vec2( 0., 2.2 ) / vec2( ${NX}., ${N}. ) ).a ) );
+float sz = ( .45 + 1.05 * aG.w * aG.w ) * smoothstep( .5, .6, cl + aG.w * .06 ) * step( .84, edge ) * smoothstep( ${R}., ${R * 0.75}, gd ); vec3 q = position * vec3( 1., .8, 1. ) * sz; q.x += sin( uTime * 1.6 + gb.x ) * .03 * position.y; transformed = vec3( gb.x + q.x * cg + q.z * sg, gy + q.y - .05, gb.y + q.z * cg - q.x * sg ); if ( sz < .1 ) transformed.y = -999.; vS = vec4( fract( aG.w * 37.3 ), position.y, aG.w, fract( aG.z * 91.7 ) );`,
+      fp: 'varying vec4 vS;', fc: 'diffuseColor.rgb *= mix( vec3( .62, .66, .5 ), vec3( 1.05, .95, .62 ), vS.x ) * ( .3 + .75 * vS.y ); { vec2 fq = floor( vMapUv * 26. ); float fh = fract( sin( dot( fq, vec2( 12.9, 78.2 ) ) + vS.z * 91. ) * 437.5 ); if ( vS.w > .62 && fh > .86 && vS.y > .3 ) diffuseColor.rgb = vS.x < .33 ? vec3( .75, .12, .28 ) : vS.x < .66 ? vec3( .85, .55, .1 ) : vec3( .8, .75, .78 ); }', fn: 'normal = normalize( vNormal );', fo: 'float tl = pow( max( 0., dot( normalize( vWPos - cameraPosition ), uSunDir ) ), 3. ); reflectedLight.directDiffuse += diffuseColor.rgb * uSunCol * tl * .08;' });
+    this.m = new THREE.Mesh(g, mat); this.m.frustumCulled = false; this.m.receiveShadow = true; gfx.scene.add(this.m);
+  }
+  update(q) { this.m.geometry.instanceCount = this.n * [0.3, 0.7, 1][q]; }
 }

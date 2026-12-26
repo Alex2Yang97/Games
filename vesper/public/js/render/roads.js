@@ -13,11 +13,11 @@ export function buildRoads(gfx, w) {
   // a = [横向米, 沿路米, 到起点路口, 到终点路口]，c = [类型, 半宽, 种类(0 车道 1 人行道 2 路沿 3 路口 4 混凝土), 随机]
   for (const e of w.edges) {
     const T = ROAD[e.type], s0 = e.trimA, s1 = e.len - e.trimB, n = Math.max(1, Math.ceil((s1 - s0) / (e.zone === 'city' || e.zone === 'port' ? 8 : 5))), mid = sampleEdge(e, e.len / 2, p2), q = T.curb ? CURB : 0.02;
-    const prof = T.curb ? [[-e.half - e.sw, -1.2, 1], [-e.half - e.sw, q, 1], [-e.half - 0.18, q, 1], [-e.half, q - 0.02, 2], [-e.half, 0, 2], [-e.half, 0, 0], [e.half, 0, 0], [e.half, 0, 2], [e.half, q - 0.02, 2], [e.half + 0.18, q, 1], [e.half + e.sw, q, 1], [e.half + e.sw, -1.2, 1]] : [[-e.half - e.sw, -1.6, 0], [-e.half - e.sw, 0, 0], [e.half + e.sw, 0, 0], [e.half + e.sw, -1.6, 0]];
+    const prof = T.curb ? [[-e.half - e.sw, -1.2, 1], [-e.half - e.sw, q, 1], [-e.half - 0.18, q, 1], [-e.half, q - 0.02, 2], [-e.half, 0, 2], [-e.half, 0, 0], [e.half, 0, 0], [e.half, 0, 2], [e.half, q - 0.02, 2], [e.half + 0.18, q, 1], [e.half + e.sw, q, 1], [e.half + e.sw, -1.2, 1]] : [[-e.half - e.sw - 2.6, -1.5, 5], [-e.half - e.sw, -0.02, 5], [-e.half - e.sw, 0, 0], [e.half + e.sw, 0, 0], [e.half + e.sw, -0.02, 5], [e.half + e.sw + 2.6, -1.5, 5]]; /* 没有路沿的路，两边是斜下去的碎石路肩 */
     let prev = null, b = null, bk = null;
     for (let i = 0; i <= n; i++) {
       const s = s0 + (s1 - s0) * i / n; sampleEdge(e, s, p); const nb = M.at(p.x, p.z), rx = -p.dz, rz = p.dx, up = 1 / Math.hypot(1, p.slope), row = [];
-      const emit = (b) => prof.map(([l, y, k], j) => { const o = prof[j - 1], q2 = prof[j + 1]; let nx = 0, ny = up; if (k === 2) { nx = l < 0 ? 0.8 : -0.8; ny = 0.6; } else if (y < 0) { nx = l < 0 ? -1 : 1; ny = 0; } return v(b, p.x + rx * l, p.y + y, p.z + rz * l, nx * rx - p.dx * p.slope * ny, ny, nx * rz - p.dz * p.slope * ny, [l, s, s - s0, s1 - s], [T.code, e.half, k, e.id % 97]); });
+      const emit = (b) => prof.map(([l, y, k], j) => { const o = prof[j - 1], q2 = prof[j + 1]; let nx = 0, ny = up; if (k === 2) { nx = l < 0 ? 0.8 : -0.8; ny = 0.6; } else if (k === 5) { nx = l < 0 ? -0.5 : 0.5; ny = 0.87; } else if (y < 0) { nx = l < 0 ? -1 : 1; ny = 0; } return v(b, p.x + rx * l, p.y + y, p.z + rz * l, nx * rx - p.dx * p.slope * ny, ny, nx * rz - p.dz * p.slope * ny, [l, s, s - s0, s1 - s], [T.code, e.half, k, e.id % 97]); });
       if (nb !== b && prev) { const row = emit(b); link(b, prev, row); prev = null; } b = nb; const r = emit(b); if (prev) link(b, prev, r); prev = r;
     }
     if (e.bridge) bridge(M, e, w);
@@ -31,7 +31,7 @@ export function buildRoads(gfx, w) {
       const q = city ? CURB : 0.02; let o = null;
       for (let k = 0; k < c.inn.length; k++) {
         const a = c.inn[k], d = c.out[k], l = Math.hypot(d[0] - a[0], d[1] - a[1]) || 1, ux = (d[0] - a[0]) / l, uz = (d[1] - a[1]) / l, t = city ? 1 : 3, m = [l, k * 1.3, 99, 99], cc = (kk) => [code, 9, kk, 3], lip = Math.min(0.18, l * 0.3);
-        const r = [v(b, a[0], n.y, a[1], -ux, 0.5, -uz, m, cc(city ? 2 : 3)), v(b, a[0], n.y + q - 0.02, a[1], -ux, 0.5, -uz, m, cc(city ? 2 : 3)), v(b, a[0] + ux * lip, n.y + q, a[1] + uz * lip, 0, 1, 0, m, cc(t)), v(b, d[0], n.y + q, d[1], 0, 1, 0, m, cc(t)), v(b, d[0], n.y - 1.4, d[1], ux, 0, uz, m, cc(t))];
+        const r = [v(b, a[0], n.y, a[1], -ux, 0.5, -uz, m, cc(city ? 2 : 3)), v(b, a[0], n.y + q - 0.02, a[1], -ux, 0.5, -uz, m, cc(city ? 2 : 3)), v(b, a[0] + ux * lip, n.y + q, a[1] + uz * lip, 0, 1, 0, m, cc(t)), v(b, d[0], n.y + q, d[1], 0, 1, 0, m, cc(t)), city ? v(b, d[0], n.y - 1.4, d[1], ux, 0, uz, m, cc(t)) : v(b, d[0] + ux * 2.4, n.y - 1.4, d[1] + uz * 2.4, ux * 0.5, 0.87, uz * 0.5, m, cc(5))];
         if (o) for (let j = 0; j < 4; j++) b.I.push(o[j], r[j], o[j + 1], o[j + 1], r[j], r[j + 1]); o = r;
       }
     }
@@ -44,9 +44,10 @@ float dash( float s, float per, float duty ) { float f = fwidth( s ) / per, x = 
     fc: `vec2 p = vWPos.xz; float k = floor( vB.z + .5 ), ty = floor( vB.x + .5 ), l = vA.x, al = abs( l ), hw = vB.y, s = vA.y, dist = length( vWPos - cameraPosition ); vec4 ns = texture2D( uNoise, p * .013 ), n2 = texture2D( uNoise, p * .11 ); vec3 col; float ro = .86, pud = 0.; gD = vec2( 0. ); float far = smoothstep( 20., 110., dist );
 if ( k == 1. ) { float ly = ty == 2. ? 11. : 1.; vec2 q = vB.w == 3. ? p * .5 : vec2( s, l ) * ( ty == 2. ? .4 : .5 ); vec4 a = alb( ly, q ); col = a.rgb * ( .82 + .36 * ns.r ) * ( ty == 2. ? 1. : 1.08 ); col *= 1. - .35 * smoothstep( .62, .8, n2.g ); gD = ( nor( ly, q ).rg - .5 ) * 1.2; ro = nor( ly, q ).b; pud = smoothstep( .56, .66, ns.g + n2.r * .16 ) * .8; if ( al > hw + .1 && al < hw + .5 && vB.w != 3. ) col = alb( 7., p * .4 ).rgb * .34; }
 else if ( k == 2. ) { col = alb( 7., vec2( s, vWPos.y ) * .5 ).rgb * .36; float j = abs( fract( s / 1.2 ) - .5 ); col *= .75 + .25 * smoothstep( .49, .47, j ); }
+else if ( k == 5. ) { col = alb( 5., p * .2 ).rgb * mix( vec3( .8, .76, .68 ), vec3( 1.5, .95, .66 ), step( 4780., p.x ) * step( p.y, -150. ) ) * ( .7 + .5 * n2.r ); gD = ( nor( 5., p * .2 ).rg - .5 ) * 1.3; ro = .95; }
 else if ( k == 4. ) { col = alb( 7., vec2( s + l, vWPos.y ) * .12 ).rgb * .33; }
 else {
-  float dirt = step( 4.5, ty ); vec4 a = alb( dirt > .5 ? 5. : 0., p * ( dirt > .5 ? .2 : .29 ) ); col = a.rgb * ( .86 + .5 * ns.r ); vec4 nn = nor( dirt > .5 ? 5. : 0., p * .29 ); gD = ( nn.rg - .5 ) * ( dirt > .5 ? 1.2 : .7 ); ro = nn.b;
+  float dirt = step( 4.5, ty ) * step( ty, 5.5 ); vec4 a = alb( dirt > .5 ? 5. : 0., p * ( dirt > .5 ? .2 : .29 ) ); col = a.rgb * ( .86 + .5 * ns.r ); vec4 nn = nor( dirt > .5 ? 5. : 0., p * .29 ); gD = ( nn.rg - .5 ) * ( dirt > .5 ? 1.2 : .7 ); ro = nn.b;
   if ( dirt < .5 ) {
     float lw = ty == 0. ? 3.4 : ty == 3. ? 3.7 : 3.5, tr = 0.; if ( k == 0. ) { float u = al - .25, lane = u - floor( u / lw ) * lw - lw * .5; tr = exp( - pow( ( abs( lane ) - .82 ) * 3.2, 2. ) ); float oil = exp( - lane * lane * 5. ); col *= 1. - .16 * tr - .12 * oil * n2.r; ro -= .1 * tr; }
     float patchy = step( .64, texture2D( uNoise, floor( p * .16 ) * .173 ).r ) * step( .4, ns.b ); col *= 1. - .16 * patchy * ( 1. - far );
@@ -57,6 +58,7 @@ else {
       else if ( ty == 1. ) { yel = band( l, 0., .065 ) * mix( 1., dash( s, 8., .45 ), open ) * smoothstep( 5.6, 5.7, ds ); white = band( al, 3.82, .045 ) * open * dash( s, 6.6, .3 ); }
       else if ( ty == 3. ) { white = band( al, 3.95, .07 ) * dash( s, 12., .34 ) + band( al, 7.9, .075 ); yel = max( band( al, .16, .06 ), 0. ); if ( al > hw + 1.2 ) col = mix( col, alb( 5., p * .2 ).rgb, .6 ); }
       else if ( ty == 4. ) { yel = band( al, .13, .05 ) * dash( s, 1e5, .99 ); white = band( al, 3.85, .06 ); }
+      else if ( ty == 6. ) { white = band( al, hw - .25, .09 ); float kb = step( hw - .02, al ); if ( kb > 0. ) { col = mix( vec3( .55, .035, .03 ), vec3( .62 ), step( .5, fract( s / 3. ) ) ) * ( .7 + .4 * n2.g ); ro = .6; } col *= 1. - .2 * exp( - pow( l / 2.4 - sin( s * .012 ) * 1.2, 2. ) ); }
       if ( ty < 2. ) { float zb = step( 1., ds ) * step( ds, 4.2 ); white = max( white * ( 1. - zb ), zb * smoothstep( hw - .3, hw - .5, al ) * dash( l + 50., 1.1, .52 ) ); float side = vA.z < vA.w ? -1. : 1.; white = max( white, step( 0., l * side ) * step( al, hw - ( ty == 0. ? 2.4 : 2.3 ) ) * band( ds, 5.1, .2 ) ); }
     }
     vec3 paint = vec3( .72 ) * white + vec3( .78, .5, .07 ) * yel; float pk = clamp( white + yel, 0., 1. ) * wear; col = mix( col, paint / max( white + yel, 1e-3 ), pk * .88 ); ro = mix( ro, .6, pk );

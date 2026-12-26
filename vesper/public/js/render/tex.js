@@ -34,7 +34,7 @@ export function buildTextures(r) {
   const pa = new Pass(head + 'void main() { float ro; vec4 s = surf( uK, vUv, ro ); gl_FragColor = vec4( sqrt( clamp( s.rgb, 0., 1. ) ), clamp( s.a, 0., 1. ) ); }', { uK: k });
   const pb = new Pass(head + 'void main() { float ro, x; vec2 e = vec2( 1. / 1024., 0. ); float a = surf( uK, fract( vUv - e.xy ), x ).a, b = surf( uK, fract( vUv + e.xy ), x ).a, c = surf( uK, fract( vUv - e.yx ), x ).a, d = surf( uK, fract( vUv + e.yx ), x ).a; surf( uK, vUv, ro ); vec2 g = clamp( vec2( a - b, c - d ) * 2.6, -1., 1. ); gl_FragColor = vec4( g * .5 + .5, ro, 1. ); }', { uK: k });
   for (const [t, p] of [[A, pa], [B, pb]]) for (let i = 0; i < n; i++) { if (i === n - 1) t.texture.generateMipmaps = true; k.value = i; r.setRenderTarget(t, i); r.render(p.scene, new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)); }
-  const N = new THREE.WebGLRenderTarget(512, 512, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping });
+  const N = new THREE.WebGLRenderTarget(512, 512, { depthBuffer: false, type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping });
   new Pass(NOISE + 'void main() { gl_FragColor = vec4( fb( vUv, 5., 7 ), fb( vUv.yx + .31, 9., 6 ), fb( vUv + .67, 17., 5 ), vor( vUv, 12. ).x ); }').render(r, N); r.setRenderTarget(null);
   G.uAlb.value = A.texture; G.uNor.value = B.texture; G.uNoise.value = N.texture;
 }

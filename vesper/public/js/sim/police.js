@@ -12,7 +12,7 @@ export class Police {
   set(n) { this.heat = n ? STEP[n - 1] + 0.05 : 0; this.stars = n; if (n) { const m = this.G.me; this.last = { x: m.x, y: m.y, z: m.z }; this.unseen = 0; } this.G.emit('stars', { n }); }
   clear() { if (!this.stars) { this.heat = 0; return; } this.heat = 0; this.stars = 0; this.unseen = 0; this.G.emit('clear'); for (const u of this.units) { u.v.siren = 0; if (!u.v.gone && u.v.driver) { u.v.ai = { cruise: true, mode: 'go', t: 0, nerve: 1 }; } for (const c of u.cops) if (!c.dead) c.off = true; } this.units = []; if (this.heli) this.heli.leave = true; }
   get need() { return 9 + this.stars * 5; }
-  los(x, y, z, r) { const m = this.G.me, dx = m.x - x, dy = m.y + 1.1 - y, dz = m.z - z, d = Math.hypot(dx, dy, dz); if (d > r) return false; return this.G.g.ray(x, y, z, dx / d, dy / d, dz / d, d) > d - 1.2; }
+  los(x, y, z, r) { const m = this.G.me, dx = m.x - x, dy = m.y + 1.1 - y, dz = m.z - z, d = Math.hypot(dx, dy, dz); if (d > r) return false; return this.G.g.ray(x, y, z, dx / d, dy / d, dz / d, d, true) > d - 1.2; }
   spawnUnit() {
     const G = this.G, m = G.me, n = this.units.length; for (const v of G.cars) if (v.type === 'patrol' && v.ai?.cruise && v.hp > 40 && v.driver && Math.hypot(v.x - m.x, v.z - m.z) < 170) { G.traffic.derail(v, 'go'); this.enlist(v); return; }
     for (let q = 0; q < 14; q++) { const a = G.R() * 6.283, d = 125 + G.R() * 90, x = m.x + Math.cos(a) * d + m.vx * 3, z = m.z + Math.sin(a) * d + m.vz * 3, r = G.nav.nearest(x, z, (e) => Math.abs(e.x[e.n >> 1] - x) < 500 && Math.abs(e.z[e.n >> 1] - z) < 500); if (!r || r.d > 60) continue; sampleEdge(r.e, r.s, P); if (!G.traffic.hidden(P.x, P.z, 90) || G.cars.some((c) => Math.hypot(c.x - P.x, c.z - P.z) < 9)) continue; const to = Math.atan2(m.x - P.x, m.z - P.z), h = Math.atan2(P.dx, P.dz), yaw = Math.abs(angDiff(h, to)) < 1.57 ? h : h + Math.PI, l = 2.6; const v = makeVehicle('patrol', P.x - Math.cos(yaw) * l, P.y + 0.15, P.z + Math.sin(yaw) * l, yaw); v.place(G.g); v.driver = { npc: true, cop: true }; v.vx = Math.sin(yaw) * 14; v.vz = Math.cos(yaw) * 14; G.cars.push(v); this.enlist(v); return; }
@@ -25,7 +25,7 @@ export class Police {
     this.units = this.units.filter((u) => { if (u.v.gone && !u.cops.some((c) => !c.gone && !c.dead)) return false; return !(u.v.hp <= 0 && !u.crew && !u.cops.some((c) => !c.dead && !c.gone)); });
     if (this.stars) {
       if (!m.dead) { if (this.units.length < UNITS[this.stars] && this.cd <= 0) { this.spawnUnit(); this.cd = 2.6 - this.stars * 0.3; } if (this.stars >= 3 && (this.block -= dt) < 0) { this.block = 26 - this.stars * 2; this.roadblock(); } if (this.stars >= 4 && !this.heli && !(this.hcd > 0)) this.launch(); } this.hcd = Math.max(0, (this.hcd || 0) - dt);
-      if (this.tick % 6 === 0) { let see = false; const deep = m.swim > 0.5 ? 0.6 : 1; for (const u of this.units) { if (see) break; if (u.crew && u.v.hp > 0) see = this.los(u.v.x, u.v.y + 1.3, u.v.z, 95 * deep); for (const c of u.cops) if (!see && !c.dead && !c.gone) see = this.los(c.x, c.y + 1.6, c.z, 75 * deep); } if (!see && this.heli && this.heli.v.hp > 0) see = this.los(this.heli.v.x, this.heli.v.y - 0.5, this.heli.v.z, 150 * deep); this.see = see; }
+      if (this.tick % 6 === 0) { let see = false; const hid = m.under, deep = m.swim > 0.5 ? 0.6 : 1; for (const u of this.units) { if (see || hid) break; if (u.crew && u.v.hp > 0) see = this.los(u.v.x, u.v.y + 1.3, u.v.z, 95 * deep); for (const c of u.cops) if (!see && !c.dead && !c.gone) see = this.los(c.x, c.y + 1.6, c.z, 75 * deep); } if (!see && this.heli && this.heli.v.hp > 0) see = this.los(this.heli.v.x, this.heli.v.y - 0.5, this.heli.v.z, 150 * deep); this.see = see; }
       if (this.see) { this.unseen = 0; this.last.x = m.x; this.last.y = m.y; this.last.z = m.z; } else { this.unseen += dt; if (this.unseen > this.need && !G.lockStars) this.clear(); }
     } else if (!this.units.length && !this.heli) this.see = false;
     for (const u of this.units) this.unit(u, dt); if (this.heli) this.fly(dt);
@@ -42,6 +42,9 @@ export class Police {
     if (this.stars >= 3 && this.see && d < 45 && m.car && (u.shoot = (u.shoot || 1) - dt) < 0) { u.shoot = 0.5 + G.R() * 0.6; G.npcShot(v, v.x, v.y + 1.2, v.z, m, 0.32, 6, 1); }
   }
   foot(c, dt) {
+    const G = this.G, w = !c.dead && !c.down && this.stars && G.indoor.way(c, G.me.x, G.me.z, G.me.y); this.walk(c, dt); if (w && (c.wx || c.wz || !c.see)) { const a = Math.atan2(w.x - c.x, w.z - c.z); c.wx = Math.sin(a) * 4.4; c.wz = Math.cos(a) * 4.4; if (!c.see) c.face(a, dt, 9); }
+  }
+  walk(c, dt) {
     const G = this.G, m = G.me; if (c.dead) { c.age = (c.age || 0) + dt; if (c.age > 20 && G.traffic.hidden(c.x, c.z, 30)) c.gone = true; c.wx = c.wz = 0; return; } const dx = m.x - c.x, dz = m.z - c.z, d = Math.hypot(dx, dz); if (d > 240) { c.gone = true; return; } c.wx = c.wz = 0; if (c.down) return;
     if (c.off || !this.stars || m.dead) { c.aim = Math.max(0, c.aim - dt * 3); const a = c.yaw + (c.wall > 0 ? 1.4 * dt * 4 : Math.sin(c.time * 0.3) * dt * 0.4); c.yaw = a; c.wx = Math.sin(a) * 1.2; c.wz = Math.cos(a) * 1.2; if (d > 70) c.gone = true; return; }
     if (c.unit?.back) { const v = c.unit.v, a = Math.atan2(v.x - c.x, v.z - c.z); c.aim = 0; c.face(a, dt); c.wx = Math.sin(a) * 5; c.wz = Math.cos(a) * 5; return; }

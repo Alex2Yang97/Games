@@ -3,7 +3,7 @@ import { ROAD, sampleEdge } from './world.js';
 import { clamp } from './rng.js';
 
 export class Nav {
-  constructor(w) { this.w = w; this.time = 0; }
+  constructor(w) { this.w = w; this.time = 0; for (const e of w.edges) { let a = 1e9, b = -1e9, c = 1e9, d = -1e9; for (let i = 0; i < e.n; i++) { a = Math.min(a, e.x[i]); b = Math.max(b, e.x[i]); c = Math.min(c, e.z[i]); d = Math.max(d, e.z[i]); } e.bb = [a, b, c, d]; } }
   // dir=1 从 a 到 b；车靠右行驶，lane 0 最靠中线
   laneOffset(e, lane) { const T = ROAD[e.type]; return 0.25 + (Math.min(lane, T.lanes - 1) + 0.5) * T.laneW; }
   lanePoint(e, dir, lane, s, out) { // s 是沿行驶方向走过的距离
@@ -17,7 +17,7 @@ export class Nav {
   refAt(node, e) { return node.edges.find((r) => r.e === e); }
   nearest(x, z, filter) { // 最近的道路位置
     let best = null, bd = 1e18;
-    for (const e of this.w.edges) { if (filter && !filter(e)) continue; for (let i = 0; i < e.n; i += 2) { const d = (e.x[i] - x) ** 2 + (e.z[i] - z) ** 2; if (d < bd) { bd = d; best = { e, i }; } } }
+    for (const e of this.w.edges) { const q = e.bb, ex = x < q[0] ? q[0] - x : x > q[1] ? x - q[1] : 0, ez = z < q[2] ? q[2] - z : z > q[3] ? z - q[3] : 0; if (ex * ex + ez * ez >= bd || filter && !filter(e)) continue; /* 整条路都比已找到的远 */ for (let i = 0; i < e.n; i += 2) { const d = (e.x[i] - x) ** 2 + (e.z[i] - z) ** 2; if (d < bd) { bd = d; best = { e, i }; } } }
     if (!best) return null; const e = best.e; let r = null, rd = 1e18;
     for (let i = Math.max(0, best.i - 2); i < Math.min(e.n - 1, best.i + 2); i++) { const dx = e.x[i + 1] - e.x[i], dz = e.z[i + 1] - e.z[i], t = clamp(((x - e.x[i]) * dx + (z - e.z[i]) * dz) / (dx * dx + dz * dz), 0, 1), d = (x - e.x[i] - dx * t) ** 2 + (z - e.z[i] - dz * t) ** 2; if (d < rd) { rd = d; r = e.s[i] + (e.s[i + 1] - e.s[i]) * t; } }
     return { e, s: r, d: Math.sqrt(rd) };
