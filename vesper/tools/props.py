@@ -111,28 +111,6 @@ def lantern(l):
     return p
 
 
-def hydrant(l):
-    p, r, s = Part(), M([.62, .15, .04], .15, .4), M([.72, .68, .6], .3, .4)
-    n = [24, 12, 7][l]
-    lathe(p, [(0, .80), (.03, .80), (.036, .785), (.036, .755), (.06, .75), (.11, .725), (.135, .68), (.142, .64), (.165, .632), (.165, .605), (.128, .598), (.122, .56), (.118, .18), (.128, .15), (.175, .142), (.175, .112), (.135, .105), (.135, .05), (.19, .042), (.19, 0)], r, n=n, angle=40)
-    if l < 2:
-        lathe(p, [(0, .845), (.018, .845), (.026, .83), (.026, .80)], s, n=5)
-        for sx in (1, -1):
-            lathe(p, [(0, .235), (.02, .235), (.024, .225), (.024, .205), (.062, .20), (.07, .19), (.07, .15), (.052, .145), (.052, .08)], s if l == 0 else r, (0, .47, 0), (0, 0, -np.pi / 2 * sx), n=n)
-        lathe(p, [(0, .235), (.024, .235), (.028, .225), (.028, .205), (.082, .20), (.09, .19), (.09, .15), (.068, .145), (.068, .08)], s, (0, .40, 0), (-np.pi / 2, 0, 0), n=n)
-    if l == 0:
-        for x, y, z in ringpts(8, .152, .632):
-            bolt(p, (x, y, z), .012, r)
-        for x, y, z in ringpts(8, .158, .142):
-            bolt(p, (x, y, z), .012, r)
-        for i in range(8):
-            a = i / 8 * 2 * np.pi
-            tube(p, [(np.cos(a) * q, h, np.sin(a) * q) for q, h in ((.05, .757), (.095, .738), (.125, .70), (.14, .65))], .008, r, 5)
-        for sx in (1, -1):
-            tube(p, [(sx * .2, .43, -.03), (sx * .185, .36, -.07), (sx * .14, .34, -.1), (sx * .11, .38, -.09)], .006, M(*STEEL), 5)
-    return p
-
-
 def bin_(l):
     p, g = Part(), M([.045, .12, .10], .35, .45)
     n = [28, 14, 8][l]
@@ -156,35 +134,6 @@ def bin_(l):
     if l == 0:
         lathe(p, [(.27, .07), (.29, .04), (.29, 0)], g, n=n)
         rbox(p, .16, .11, .01, M([.8, .78, .72], 0, .5), (0, .76, -.305), (.06, 0, 0), .004)
-    return p
-
-
-def bench(l):
-    p, w, i = Part(), M([.34, .185, .09], 0, .5), M(*IRON)
-    sg, r = [2, 1, 1][l], [.012, .01, 0][l]
-    seat = [(-.22, .455), (-.12, .462), (-.02, .458), (.08, .448), (.17, .44)]
-    back = [(.24, .56, .2), (.265, .665, .22), (.29, .77, .24), (.315, .875, .26)]
-    for z, y in seat:
-        rbox(p, 1.84, .034, .084, w, (0, y, z), r=r, seg=sg)
-    for z, y, a in back:
-        rbox(p, 1.84, .086, .03, w, (0, y, z), (a, 0, 0), r, sg)
-    for x in (-.76, 0, .76) if l == 0 else (-.76, .76):
-        if l == 2:
-            rbox(p, .05, .44, .44, i, (x, .22, 0), r=0)
-            continue
-        n = [8, 5][l]
-        tube(p, [(x, 0, -.27), (x, .12, -.235), (x, .30, -.235), (x, .41, -.25), (x, .435, -.18), (x, .43, 0), (x, .415, .17), (x, .47, .222), (x, .66, .285), (x, .93, .35)], .022, i, n)
-        tube(p, [(x, .42, .15), (x, .25, .19), (x, .1, .25), (x, 0, .30)], .022, i, n)
-        if x:
-            tube(p, [(x, .42, -.24), (x, .56, -.26), (x, .655, -.24), (x, .68, -.15), (x, .675, .05), (x, .66, .22), (x, .64, .28)], .02, i, n)
-            if l == 0:
-                a = np.linspace(0, 1.7 * np.pi, 16)
-                tube(p, [(x, .55 + .055 * np.sin(q), -.06 + .055 * np.cos(q)) for q in a], .01, i, 5)
-        for z in (-.27, .30):
-            rbox(p, .07, .018, .09, i, (x, .009, z), r=.004, seg=1)
-        if l == 0:
-            for z, y in seat:
-                bolt(p, (x, y + .017, z), .009, M(*STEEL), h=.004)
     return p
 
 
@@ -293,39 +242,6 @@ def busstop(l):
         rbox(p, .3, .5, .02, M([.88, .86, .8], 0, .5), (1.98, 1.55, -.735), r=.006, seg=1)
         for i in range(6 if l == 0 else 0):
             rbox(p, .22, .016, .004, M([.1, .3, .33] if i == 0 else [.35, .35, .35], 0, .5), (1.98, 1.72 - i * .062, -.747), r=0)
-    return p
-
-
-def planter(l):
-    p, c = Part(), M([.37, .35, .32], 0, .85)
-    rbox(p, 1.5, .5, .72, c, (0, .25, 0), r=[.02, .015, 0][l], seg=2)
-    for s in (1, -1):
-        rbox(p, 1.6, .08, .09, c, (0, .52, s * .365), r=[.018, .012, 0][l])
-        rbox(p, .09, .08, .66, c, (s * .755, .52, 0), r=[.018, .012, 0][l])
-    rbox(p, 1.42, .04, .64, M([.05, .035, .025], 0, .95), (0, .5, 0), r=0)
-    if l == 0:
-        for i in range(3):
-            rbox(p, .4, .3, .02, M([.33, .31, .28], 0, .9), ((i - 1) * .48, .25, -.36), r=.008)
-    R = np.random.default_rng(5)
-    G = [M(q, 0, .8) for q in ([.045, .1, .022], [.07, .15, .03], [.1, .19, .045], [.035, .075, .02])]
-    for i in range([620, 170, 48][l]):
-        b = np.array([R.uniform(-.66, .66), .52, R.uniform(-.25, .25)])
-        h = .08 + .36 * (1 - (b[0] / .8) ** 4 * .6) * (1 - (b[2] / .34) ** 2 * .6)
-        a = R.uniform(0, 6.283)
-        o = np.array([np.cos(a) * .1 * R.uniform(0, 1), h * R.uniform(.05, 1) ** .7, np.sin(a) * .06])
-        d = np.array([np.cos(a), R.uniform(.1, .9), np.sin(a)])
-        d /= np.linalg.norm(d)
-        leaf(p, b + o, d, (0, 1, 0), R.uniform(.09, .15) * [1, 1.7, 2.8][l], .026 * [1, 1.7, 2.8][l], G[i % 4])
-    C = [M(q, 0, .7) for q in ([.8, .16, .22], [.9, .55, .12], [.85, .75, .7])]
-    for i in range([30, 14, 6][l]):
-        x, z = R.uniform(-.62, .62), R.uniform(-.24, .24)
-        y = .60 + .38 * (1 - (x / .8) ** 4 * .6) * (1 - (z / .34) ** 2 * .6)
-        k = C[int(R.integers(3))]
-        for j in range([5, 3, 2][l]):
-            a = j / [5, 3, 2][l] * 6.283 + i
-            leaf(p, (x, y, z), (np.cos(a) * .9, .35, np.sin(a) * .9), (0, 1, 0), [.05, .075, .12][l], [.02, .03, .05][l], k)
-        if l == 0:
-            lathe(p, [(0, .014), (.012, .008), (.012, 0)], M([.75, .5, .08], 0, .7), (x, y + .004, z), n=6)
     return p
 
 
@@ -543,34 +459,6 @@ def _noise(P):
     return o * 2 - 1
 
 
-def boulder(l):
-    """红砂岩：上下一层层的水平纹理，棱角被风磨圆"""
-    ks = [M(c, 0, .95) for c in ([.36, .15, .085], [.44, .2, .11], [.29, .115, .07], [.5, .26, .15])]
-    p = Part()
-    nu, nv = [(44, 26), (22, 13), (11, 7)][l]
-    u, v = np.meshgrid(np.arange(nu + 1) / nu * 2 * np.pi, np.linspace(-.5, 1, nv + 1) * np.pi / 2)
-    d = np.stack([np.cos(v) * np.cos(u), np.sin(v), np.cos(v) * np.sin(u)], -1).reshape(-1, 3)
-    box = 1 / np.maximum(np.abs(d).max(1), .62)
-    r = (.66 + .34 * box) * (1 + .2 * _noise(d * 1.7 + 4) + .07 * _noise(d * 4.4 + 9))
-    P = d * r[:, None] * np.array([1.55, 1.15, 1.2])
-    lay = P[:, 1] * 5.2 + .9 * _noise(P * .9)
-    P[:, [0, 2]] *= (1 + .035 * np.sin(lay * 2.2) + .014 * _noise(P * 9))[:, None]
-    P = P.reshape(nv + 1, nu + 1, 3)
-    P[:, -1] = P[:, 0]
-    N = np.zeros_like(P)
-    du = np.roll(P[:, :-1], -1, 1) - np.roll(P[:, :-1], 1, 1)
-    dv = np.gradient(P[:, :-1], axis=0)
-    n = np.cross(dv, du)
-    N[:, :-1] = n / (np.linalg.norm(n, axis=-1, keepdims=True) + 1e-9)
-    N[:, -1] = N[:, 0]
-    for j in range(nv):
-        for i in range(nu):
-            q = [(j, i), (j + 1, i), (j + 1, i + 1), (j, i), (j + 1, i + 1), (j, i + 1)]
-            k = ks[int(abs(np.floor(lay.reshape(nv + 1, nu + 1)[j, i] * .7))) % 4]
-            p.add([P[a] for a in q], [N[a] for a in q], k)
-    return p
-
-
 def _ribbed(p, pts, R, k, n, ribs):
     """带棱的茎：沿折线扫一圈起伏的截面"""
     pts, rows = np.asarray(pts, F), []
@@ -726,7 +614,7 @@ def gantry(l):
     return p
 
 
-FN = {'lamp': lamp, 'lantern': lantern, 'hydrant': hydrant, 'bin': bin_, 'bench': bench, 'mailbox': mailbox, 'busstop': busstop, 'planter': planter, 'vending': vending, 'rail': rail, 'signal': signal, 'crate': crate, 'cactus': cactus, 'boulder': boulder, 'reed': reed, 'stand': stand, 'gantry': gantry}
+FN = {'lamp': lamp, 'lantern': lantern, 'bin': bin_, 'mailbox': mailbox, 'busstop': busstop, 'vending': vending, 'rail': rail, 'signal': signal, 'crate': crate, 'cactus': cactus, 'reed': reed, 'stand': stand, 'gantry': gantry}
 NAMES = list(FN)
 
 

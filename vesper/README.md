@@ -60,13 +60,16 @@ Click the map to set a destination. The full list is under Controls in the menu.
 The game lowers its resolution by itself when the graphics card falls behind. You can also pick Balanced or Fast graphics in Settings, or reduce traffic. On a high-refresh display, set the frame rate limit to Match display for the lowest input delay.
 
 ## Development
-`npm test` checks every road surface, all vehicles, the 3D models, the police, saving, both languages and the server, tries the street activities, interiors, lifts, walking animation, flying, diving and the phone, and has a bot play the whole story and all ten favours. To play only some missions, run `ONLY=s4,s5 node --test test/missions.test.js`. Textures, buildings, terrain, trees and sounds are generated in code while the game loads. `public/js/sim` is the simulation and runs without a browser, `public/js/render` draws it, and `public/js/game` holds input, camera, sound and menus.
+`npm test` checks every road surface, all vehicles, the 3D models, the police, saving, both languages and the server, tries the street activities, interiors, lifts, walking animation, flying, diving and the phone, and has a bot play the whole story and all ten favours. To play only some missions, run `ONLY=s4,s5 node --test test/missions.test.js`. Buildings, terrain and sounds are generated in code while the game loads. `public/js/sim` is the simulation and runs without a browser, `public/js/render` draws it, and `public/js/game` holds input, camera, sound and menus.
 
-Vehicles, people, animals, furniture and street objects are original models described in Python under `tools/` and built with Blender, with three levels of detail each. The results are in `public/models` (35 MB), so you only need Blender to change them. To rebuild, install Blender's Python module in a Python 3.13 environment and run the script:
+Models are built with Blender from Python scripts under `tools/`, with three levels of detail each. Vehicles, animals and part of the furniture are original. People start from MakeHuman bodies, clothes and hair; ground and wall textures, leaves, and scanned objects such as benches, hydrants, sofas and barrels come from Poly Haven. All of that material is public domain (CC0) and is listed in [CREDITS.md](CREDITS.md). The results are in `public/models` (45 MB) and `public/textures` (35 MB), so you only need Blender to change them, and the game never downloads anything. To rebuild, use a Python 3.13 environment; the second command downloads the source material (about 200 MB) to `tools/.assets`:
 
 ```bash
-pip install bpy==5.2.6 numpy
+pip install bpy==5.2.6 numpy pillow scipy
+python tools/fetch.py
 python tools/bake.py all
+python tools/surf.py
+python tools/leaf.py
 ```
 
-You can also rebuild one group or one model, for example `python tools/bake.py cars adagio`. The groups are `cars`, `craft`, `ride`, `people`, `life`, `furn` and `props`.
+You can also rebuild one group or one model, for example `python tools/bake.py cars adagio`. The groups are `cars`, `craft`, `ride`, `people`, `life`, `furn`, `props` and `scan` (the Poly Haven objects).

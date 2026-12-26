@@ -60,13 +60,16 @@
 显卡跟不上时，游戏会自动降低分辨率。也可以在设置里把画质调成“均衡”或“流畅”，或减少车流。高刷新率屏幕把帧率上限设为“跟随屏幕”，操作延迟最低。
 
 ## 开发
-`npm test` 会检查每条路的路面、所有车辆、三维模型、警察、存档、双语和服务器，试一遍街头玩法、室内、电梯、走路动作、飞行、潜水和手机，还会让机器人把主线和十个支线都打一遍。只跑部分任务可以用 `ONLY=s4,s5 node --test test/missions.test.js`。贴图、建筑、地形、树和声音在游戏载入时由代码生成。`public/js/sim` 是模拟层，不依赖浏览器；`public/js/render` 负责画面；`public/js/game` 是输入、镜头、声音和菜单。
+`npm test` 会检查每条路的路面、所有车辆、三维模型、警察、存档、双语和服务器，试一遍街头玩法、室内、电梯、走路动作、飞行、潜水和手机，还会让机器人把主线和十个支线都打一遍。只跑部分任务可以用 `ONLY=s4,s5 node --test test/missions.test.js`。建筑、地形和声音在游戏载入时由代码生成。`public/js/sim` 是模拟层，不依赖浏览器；`public/js/render` 负责画面；`public/js/game` 是输入、镜头、声音和菜单。
 
-车辆、人物、动物、家具和街道设施是原创模型，造型写在 `tools/` 的 Python 脚本里，用 Blender 生成，每个有三级细节。成品已经放在 `public/models`（35 MB），只有改模型时才需要 Blender。重新生成时，在 Python 3.13 环境里安装 Blender 的 Python 模块，再运行脚本：
+模型由 `tools/` 里的 Python 脚本用 Blender 生成，每个有三级细节。车辆、动物和一部分家具是原创；人物以 MakeHuman 的人体、衣服和头发为底；地面墙面材质、枝叶，以及长椅、消防栓、沙发、油桶等扫描件来自 Poly Haven。这些素材都是公有领域（CC0），清单见 [CREDITS.md](CREDITS.md)。成品已经放在 `public/models`（45 MB）和 `public/textures`（35 MB），只有改模型时才需要 Blender，游戏运行时不下载任何东西。重新生成时用 Python 3.13 环境，第二条命令会把原始素材（约 200 MB）下载到 `tools/.assets`：
 
 ```bash
-pip install bpy==5.2.6 numpy
+pip install bpy==5.2.6 numpy pillow scipy
+python tools/fetch.py
 python tools/bake.py all
+python tools/surf.py
+python tools/leaf.py
 ```
 
-也可以只重做一组或一个模型，例如 `python tools/bake.py cars adagio`。分组有 `cars`、`craft`、`ride`、`people`、`life`、`furn` 和 `props`。
+也可以只重做一组或一个模型，例如 `python tools/bake.py cars adagio`。分组有 `cars`、`craft`、`ride`、`people`、`life`、`furn`、`props` 和 `scan`（Poly Haven 的扫描件）。

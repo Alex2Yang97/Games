@@ -769,7 +769,7 @@ def details(P, sh, pieces, side, ws, rw, hi):
         mn = normals(fm, mv, .002)
         q.add(mv[mt].reshape(-1, 3), mn[mt].reshape(-1, 3), PAINT if not s.get('clad') else GLOSS)
         rbox(q, .17 * k ** .5, .105 * k, .006, CHROME, (X0 + .035, ym + .035, zm - .032), r=.003, seg=1)
-        tube(q, [(xm - .05, ym - .045, zm + .01), (xm + .1, ym - .01, zm + .012)], [.03, .022], GLOSS, 7)
+        tube(q, [(xm - .16, ym - .062, zm + .012), (xm - .03, ym - .040, zm + .012), (xm + .1, ym - .005, zm + .012)], [.032, .030, .022], GLOSS, 7)
     both(mirror)
     if hi:
         # 雨刷

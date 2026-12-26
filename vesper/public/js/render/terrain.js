@@ -4,6 +4,7 @@ import { G, lit, raw, GLOBALS } from './gfx.js';
 import { N, NX, HALF, SIZE, WIDE, OCC, CELL, urban } from '../sim/world.js';
 import { clamp, noise } from '../sim/rng.js';
 import { EMBER, XS, redMask } from '../sim/isle.js';
+import { LEAF, LEAFY } from './nature.js';
 import { WAVE_GLSL } from '../sim/waves.js';
 
 const CH = 128, GRID = SIZE / CH, GX = WIDE / CH;
@@ -32,7 +33,7 @@ float slope = 1. - wn.y, rk = smoothstep( .17, .33, slope + ( n2.g - .5 ) * .14 
 vec3 col = gr; float ro = .95; vec2 dn = ( nor( 2., p * .31 ).rg - .5 ) * .9;
 if ( oc == 7. ) sd = 1.; if ( oc == 6. ) { vec3 q = alb( 7., p * .13 ).rgb * .3 * ( .8 + .4 * n2.r ); col = mix( q, alb( 0., p * .21 ).rgb * 1.6, step( .5, ns.b ) ); dn = ( nor( 0., p * .21 ).rg - .5 ) * .5; ro = .88; rk = 0.; }
 if ( oc == 8. ) { vec2 r = vec2( p.x * .96 + p.y * .28, p.y * .96 - p.x * .28 ); float row = sin( r.y * 2.9 ) * .5 + .5, hs = fract( sin( dot( floor( vec2( r.x / 130., r.y / 95. ) ), vec2( 12.98, 78.2 ) ) ) * 4375.5 ); vec3 crop = hs < .35 ? vec3( .34, .26, .07 ) : hs < .7 ? vec3( .1, .17, .035 ) : vec3( .2, .13, .24 ) * .8; col = mix( alb( 5., p * .2 ).rgb, crop * ( .7 + .6 * n2.g ), mix( smoothstep( .25, .6, row ), .75, far ) ); dn = ( nor( 5., p * .2 ).rg - .5 ) * .8; }
-if ( oc == 4. ) { col = alb( 0., p * .16 ).rgb * 1.7 + alb( 7., p * .02 ).rgb * .02; dn = ( nor( 0., p * .16 ).rg - .5 ) * .4; ro = .86; rk = 0.; }
+if ( oc == 4. ) { vec2 p = wn.y < .6 ? vec2( vWPos.x + vWPos.z, vWPos.y ) : vWPos.xz; col = alb( 0., p * .16 ).rgb * 1.7 + alb( 7., p * .02 ).rgb * .02; dn = ( nor( 0., p * .16 ).rg - .5 ) * .4; ro = .86; rk = 0.; }
 float red = step( 9.5, oc ) * step( oc, 10.5 ), ash = step( 10.5, oc ), lv = 0.;
 if ( oc == 9. ) { sd = 0.; float mud = smoothstep( 1., .3, vWPos.y + ( n2.r - .5 ) * .8 ); col = mix( gr * vec3( .85, 1., .6 ), alb( 5., p * .17 ).rgb * vec3( .34, .33, .26 ), mud ); dn = mix( dn, ( nor( 5., p * .17 ).rg - .5 ) * .8, mud ); ro = mix( .95, .42, mud ); }
 if ( red > 0. ) { col = alb( 4., p * .1 ).rgb * vec3( 1.02, .5, .29 ) * ( .7 + .45 * n2.r ) * ( .8 + .4 * ns.g ); dn = ( nor( 4., p * .1 ).rg - .5 ) * 1.3; float peb = smoothstep( .66, .74, texture2D( uNoise, p * .23 ).b ) * ( 1. - far ); col *= 1. - .4 * peb; }
@@ -46,7 +47,7 @@ diffuseColor.rgb = col; gWetT = ro;`,
       fr: 'roughnessFactor = gWetT;', fn: 'normal = normalize( ( viewMatrix * vec4( normalize( vec3( wn.x + dn.x, wn.y, wn.z + dn.y ) ), 0. ) ).xyz );',
     });
     this.lods = [64, 32, 16, 8].map((q) => { const m = new THREE.Mesh(this.grid(q), mat); m.frustumCulled = false; m.receiveShadow = true; m.matrixAutoUpdate = false; m.geometry.instanceCount = 0; gfx.scene.add(m); return m; });
-    this.fr = new THREE.Frustum(); this.box = new THREE.Box3(); this.pm = new THREE.Matrix4(); this.water(gfx); this.grass(gfx);
+    this.fr = new THREE.Frustum(); this.box = new THREE.Box3(); this.pm = new THREE.Matrix4(); this.water(gfx); this.grass(gfx, LEAF.grass);
   }
   grid(q) { // 一格 128 米，四边带裙边遮缝
     const P = [], I = [], m = q + 3; for (let j = -1; j <= q + 1; j++) for (let i = -1; i <= q + 1; i++) { const s = i < 0 || j < 0 || i > q || j > q; P.push(clamp(i, 0, q) / q, s ? -1 : 0, clamp(j, 0, q) / q); }
@@ -79,15 +80,18 @@ gFoam = fo; diffuseColor.rgb = mix( wc * .62, vec3( .78 ), fo ); if ( ! gl_Front
     this.sea = new THREE.Mesh(g, mat); this.sea.receiveShadow = true; this.sea.frustumCulled = false; gfx.scene.add(this.sea);
     const q = this.w.spots.pond, pg = new THREE.PlaneGeometry(1, 1, 1, 1).rotateX(-Math.PI / 2), m = new THREE.Mesh(pg, mat); m.position.set(q.x, q.y, q.z); m.rotation.y = q.rot; m.scale.set(q.w, 1, q.d); m.receiveShadow = true; gfx.scene.add(m);
   }
-  grass(gfx) { // 草叶贴着镜头循环摆放，位置全在着色器里算
-    const n = 46000, R = 46, g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, 0, 0, 1, 0, 0, -0.62, 0.55, 0, 0.62, 0.55, 0, 0, 1, 0]), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0]), 3)); g.setIndex([0, 1, 2, 2, 1, 3, 2, 3, 4]);
+  grass(gfx, map) { // 草丛贴着镜头循环摆放，位置全在着色器里算。一丛是三张交叉的贴图片，上半截随风弯
+    const R = 46, n = 21000, P = [], U = [], I = []; for (let k = 0; k < 3; k++) { const a = k / 3 * Math.PI, c = Math.cos(a), s = Math.sin(a), o = (k - 1) * 0.16, b = k * 6; for (const y of [0, 0.5, 1]) for (const x of [-0.5, 0.5]) { P.push(c * x - s * o, y, s * x + c * o); U.push(x + 0.5, y * 0.94); } for (const q of [0, 2]) I.push(b + q, b + q + 1, b + q + 3, b + q, b + q + 3, b + q + 2); }
+    const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(P), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(P.length).fill(0).map((_, i) => i % 3 === 1 ? 1 : 0), 3)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(U), 2)); g.setIndex(I);
+    const q = 4, mw = NX / q | 0, mh = N / q | 0, M = new Float32Array(mw * mh); for (let j = 0; j < mh; j++) for (let i = 0; i < mw; i++) { let c = 0; for (let v = 0; v < q; v++) for (let u = 0; u < q; u++) { const o = this.w.occ[(j * q + v) * NX + i * q + u]; c += o === OCC.PARK ? 1 : o === OCC.BUILD || o === OCC.PAVE ? 0.5 : o === OCC.WALK ? 0.3 : 0; } M[j * mw + i] = Math.min(1, c / 4); } // 有人打理的草坪割得短：公园里和房子周围
+    for (let k = 0; k < 2; k++) for (const d of [1, mw]) { const o = M.slice(); for (let i = d; i < M.length - d; i++) M[i] = (o[i - d] + o[i] * 2 + o[i + d]) / 4; } const mow = new THREE.DataTexture(Uint8Array.from(M, (v) => v * 255), mw, mh, THREE.RedFormat); mow.magFilter = mow.minFilter = THREE.LinearFilter; mow.needsUpdate = true;
     const a = new Float32Array(n * 4); for (let i = 0; i < n; i++) { a[i * 4] = Math.random() * R * 2; a[i * 4 + 1] = Math.random() * R * 2; a[i * 4 + 2] = Math.random() * 6.283; a[i * 4 + 3] = Math.random(); } g.setAttribute('aG', new THREE.InstancedBufferAttribute(a, 4)); g.instanceCount = n; this.grassN = n;
-    const mat = lit({ roughness: 0.75, side: THREE.DoubleSide }, {
-      u: { ...this.u, uC: this.gc = { value: new THREE.Vector3() } }, vp: 'attribute vec4 aG; uniform sampler2D tH, tN; uniform vec3 uC; uniform sampler2D uNoise; uniform float uTime; uniform vec2 uWind; varying vec3 vG;',
-      vn: `vec2 gb = aG.xy + floor( ( uC.xy - aG.xy + ${R}. ) / ${R * 2}. ) * ${R * 2}.; vec2 gt = ( ( gb + ${HALF}. ) / ${CELL}. + .5 ) / vec2( ${NX}., ${N}. ); vec4 gm = texture2D( tN, gt ); objectNormal = normalize( vec3( ( gm.r * 2. - 1. ) * .8 + cos( aG.z ) * .25, 1., ( gm.g * 2. - 1. ) * .8 + sin( aG.z ) * .25 ) );`,
-      vb: `float gy = texture2D( tH, gt ).r, gd = distance( vec3( gb.x, gy, gb.y ), cameraPosition ), gns = texture2D( uNoise, gb * .031 ).r; float gh = ( .2 + .42 * aG.w ) * smoothstep( .8, .86, gm.a ) * smoothstep( ${R}., ${(R * 0.6).toFixed(1)}, gd ) * ( .4 + 1.1 * gns ); float gw = .012 + .011 * smoothstep( 6., 34., gd ); vec2 gs = vec2( cos( aG.z ), sin( aG.z ) ); float wv = ( texture2D( uNoise, gb * .012 + uTime * .035 * uWind ).g - .4 ) * 1.5; float yb = position.y * position.y;
-transformed = vec3( gb.x + gs.x * position.x * gw + ( uWind.x * wv + gs.y * .5 ) * yb * gh * .75, gy + position.y * gh - .02, gb.y + gs.y * position.x * gw + ( uWind.y * wv - gs.x * .5 ) * yb * gh * .75 ); if ( gh < .03 ) transformed.y = -999.; vG = vec3( position.y, gns, aG.w ); if ( aG.w > .965 && gns > .46 ) { transformed.xz += gs * position.x * gw * .5 * step( .5, position.y ); vG.z += 1.; }`,
-      fp: 'varying vec3 vG;', fc: 'vec3 g0 = mix( vec3( .03, .062, .013 ), vec3( .17, .25, .06 ), vG.x ); diffuseColor.rgb = mix( g0, g0 * vec3( 1.7, 1.25, .7 ), smoothstep( .45, .8, vG.y + vG.z * .2 ) ) * ( .8 + .4 * min( vG.z, 1. ) ); if ( vG.z > 1. && vG.x > .5 ) { float fk = fract( vG.z * 173. ); diffuseColor.rgb = fk < .4 ? vec3( .85, .8, .72 ) : fk < .7 ? vec3( .85, .6, .08 ) : vec3( .5, .2, .62 ); }', fn: 'normal = normalize( vNormal );',
+    const mat = lit({ map, alphaTest: 0.36, roughness: 0.8, side: THREE.DoubleSide }, {
+      u: { ...this.u, tMow: { value: mow }, uC: this.gc = { value: new THREE.Vector3() } }, vp: 'attribute vec4 aG; uniform sampler2D tH, tN, tMow; uniform vec3 uC; uniform sampler2D uNoise; uniform float uTime; uniform vec2 uWind; varying vec3 vG;',
+      vn: `vec2 gb = aG.xy + floor( ( uC.xy - aG.xy + ${R}. ) / ${R * 2}. ) * ${R * 2}.; vec2 gt = ( ( gb + ${HALF}. ) / ${CELL}. + .5 ) / vec2( ${NX}., ${N}. ); vec4 gm = texture2D( tN, gt ); float ca = cos( aG.z ), sa = sin( aG.z ); vec2 gx = vec2( position.x * ca - position.z * sa, position.x * sa + position.z * ca ); objectNormal = normalize( vec3( ( gm.r * 2. - 1. ) + gx.x * .7, 1., ( gm.g * 2. - 1. ) + gx.y * .7 ) );`,
+      vb: `float gy = texture2D( tH, gt ).r, gd = distance( vec3( gb.x, gy, gb.y ), cameraPosition ), gns = texture2D( uNoise, gb * .031 ).r; float mw = smoothstep( .1, .45, texture2D( tMow, gt ).r ), gh = mix( .13 + .22 * aG.w + .34 * smoothstep( .5, .78, gns ), .075 + .05 * aG.w, mw ) * smoothstep( .8, .86, gm.a ) * smoothstep( ${R}., ${(R * 0.62).toFixed(1)}, gd ); float wv = ( texture2D( uNoise, gb * .012 + uTime * .035 * uWind ).g - .4 ) * 1.5, yb = position.y * position.y, gsz = .5 + gh * .75 + mw * .35;
+transformed = vec3( gb.x + gx.x * gsz + uWind.x * wv * yb * gh * .7, gy + position.y * gh * 1.15 - .03, gb.y + gx.y * gsz + uWind.y * wv * yb * gh * .7 ); if ( gh < .05 ) transformed.y = -999.; vG = vec3( mix( position.y, .45 + .55 * position.y, mw ), gns, aG.w );`,
+      fp: 'varying vec3 vG;', fc: LEAFY + 'diffuseColor.rgb *= mix( vec3( .54, .74, .62 ), vec3( .94, .86, .72 ), smoothstep( .35, .8, vG.y + vG.z * .25 ) ) * ( .42 + .62 * vG.x );', fn: 'normal = normalize( vNormal );', fo: 'float tl = pow( max( 0., dot( normalize( vWPos - cameraPosition ), uSunDir ) ), 3. ); reflectedLight.directDiffuse += diffuseColor.rgb * uSunCol * tl * .08; reflectedLight.directSpecular *= .2; reflectedLight.indirectSpecular *= .2;',
     });
     this.blades = new THREE.Mesh(g, mat); this.blades.frustumCulled = false; this.blades.receiveShadow = true; gfx.scene.add(this.blades);
   }

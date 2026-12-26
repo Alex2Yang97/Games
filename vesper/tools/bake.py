@@ -85,6 +85,12 @@ except ImportError:
     pass
 
 try:
+    import scan
+    JOBS['scan'] = (scan.job, scan.NAMES)
+except ImportError:
+    pass
+
+try:
     import ride
     JOBS['ride'] = (ride.bake, ride.NAMES)
     import life

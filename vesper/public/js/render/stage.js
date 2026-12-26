@@ -8,19 +8,19 @@ import { buildRoads } from './roads.js';
 import { City } from './city.js';
 import { Lights } from './lights.js';
 import { Rooms, ROOM_MODELS } from './rooms.js';
-import { Trees, Shrubs } from './nature.js';
-import { Props, PROP_MODELS } from './props.js';
+import { Trees, Shrubs, loadLeaves } from './nature.js';
+import { Props, PROP_MODELS, loadScans } from './props.js';
 import { LIFE_MODELS } from './life.js';
 import { loadModels } from './models.js';
 import { CAR_MODELS } from './cars.js';
-import { PEOPLE_MODELS } from './people.js';
+import { PEOPLE_MODELS, loadSkins } from './people.js';
 import { seaState, wave, shoal } from '../sim/waves.js';
 
 export class Stage {
   constructor(canvas) { this.gfx = new Gfx(canvas); this.scene = this.gfx.scene; this.cam = this.gfx.cam; }
   async build(w, ground, step) {
-    const g = this.gfx, models = loadModels([...CAR_MODELS, ...PEOPLE_MODELS, ...PROP_MODELS, ...ROOM_MODELS, ...LIFE_MODELS]); await step(0.3); buildTextures(g.r); this.lights = new Lights(g); this.sky = new Sky(g); await step(0.38);
-    this.terrain = new Terrain(g, w); await step(0.5); buildRoads(g, w); await step(0.58); this.city = new City(g, w); await step(0.7); this.trees = new Trees(g, w); this.shrubs = new Shrubs(g, this.terrain); await step(0.78); this.models = await models; this.props = new Props(g, w, ground, this.models); this.rooms = new Rooms(g, w); this.w = w; this.ground = ground; this.lampAt = { x: 1e9, z: 0 };
+    const g = this.gfx, models = loadModels([...CAR_MODELS, ...PEOPLE_MODELS, ...PROP_MODELS, ...ROOM_MODELS, ...LIFE_MODELS]); await step(0.3); const tex = Promise.all([buildTextures(g.r), loadLeaves(), loadScans(g.r)]); this.lights = new Lights(g); this.sky = new Sky(g); await step(0.38);
+    await tex; this.terrain = new Terrain(g, w); await step(0.5); buildRoads(g, w); await step(0.58); this.city = new City(g, w); await step(0.7); this.trees = new Trees(g, w); this.shrubs = new Shrubs(g, this.terrain); await step(0.78); this.models = await models; this.models.skins = await loadSkins(g.r); this.props = new Props(g, w, ground, this.models); this.rooms = new Rooms(g, w); this.w = w; this.ground = ground; this.lampAt = { x: 1e9, z: 0 };
     this.sky.apply(); this.sky.clouds.all(); this.sky.updateEnv(true);
   }
   // 灯光图里不会动的灯：走远了或街区变了才重新收集

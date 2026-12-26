@@ -235,7 +235,9 @@ void main() {
   }
   adapt(ms) { // ms：最近的平均帧间隔
     if (this.locked || this.frame % 20) return; const target = this.targetMs || 16.7, g = this.gpuMs;
-    if (ms > target * 1.18 && (!g || g > target * 0.72)) this.scale = Math.max(this.minScale, this.scale - 0.05); else if (g ? g < target * 0.62 : ms < target * 1.04 && this.frame % 120 === 0) this.scale = Math.min(this.maxScale, this.scale + 0.02);
+    // 显卡空闲时会降频，计时偏大，不能单看它：按时出帧就慢慢加分辨率，超时马上退，并在 30 秒内不再试那么高
+    if (ms > target * 1.18 && (!g || g > target * 0.72)) { this.scale = Math.max(this.minScale, this.scale - 0.05); this.cap = this.scale; this.capAt = this.frame; }
+    else if (g && g < target * 0.62 || ms < target * 1.04 && this.frame % 60 === 0) { if (this.frame - (this.capAt ?? -1e9) > 1800) this.cap = this.maxScale; this.scale = Math.min(this.maxScale, this.cap ?? this.maxScale, this.scale + 0.02); }
   }
 }
 const halton = (i, b) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; };
