@@ -11,7 +11,9 @@ Small games to play with friends on the same Wi-Fi. Each folder is a complete ga
 | [Drift Grand Prix](racing/README.md) | Split-screen kart racing for up to 8, with phones as steering wheels |
 | [Party Brawl](brawl/README.md) | A platform fighter for up to 8 on one screen, with phones as gamepads |
 | [Tank Battle](tanks/README.md) | Top-down tank battles for up to 8, with phones as gamepads and four switchable art styles |
+| [Star Tuggers](tuggers/README.md) | A space-mining scramble for up to 8: drill, tow and steal, with phones as gamepads |
+| [Vesper Bay](vesper/README.md) | A single-player open-world city: drive, fly, take missions and outrun the police |
 | [Redline](redline/README.md) | Realistic split-screen street racing for up to 8: traffic, police chases and nitro, with phones as steering wheels |
 
 ## Start
-Open a game's folder and double-click its `Start ….command` file, or run `node server.js` there. You need Node 18 or newer. Drift Grand Prix, Party Brawl, Tank Battle and Redline also need `npm install` once; their `.command` files do that for you.
+Open a game's folder and double-click its `Start ….command` file, or run `node server.js` there. You need Node 18 or newer. Drift Grand Prix, Party Brawl, Tank Battle, Star Tuggers, Vesper Bay and Redline also need `npm install` once; their `.command` files do that for you.

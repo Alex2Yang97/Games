@@ -1,0 +1,17 @@
+{
+  "name": "vesper-bay",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "暮湾：单机开放世界，开车、步行、接任务、躲警察",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/*.test.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "three": "^0.188.0"
+  }
+}

@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>暮湾</title>
+<link rel="icon" href="icon.svg"><link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"/three/three.module.js"}}</script>
+<link rel="modulepreload" href="/three/three.module.js"><script type="module" src="js/game/main.js"></script>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud">
+  <div id="top"><div id="clock"></div><div id="money"></div><div id="delta"></div><div id="stars"></div><div id="search"></div><div id="gun" class="off"><b></b><span></span></div></div>
+  <div id="left"><div id="area"></div><canvas id="mini"></canvas><div id="hp"><i></i></div><div id="ar" class="none"><i></i></div></div>
+  <div id="mid"><div id="place"></div><div id="timer"></div></div>
+  <div id="cross"><i></i><i></i><i></i><i></i><u></u></div>
+  <div id="low"><div id="say"></div><div id="goal"></div><div id="prompt"></div></div>
+  <div id="right"><div id="radio"></div><div id="veh"></div><div id="speed" class="off"><div id="kmh">0</div><small>km/h</small><div id="gear"></div><s></s></div></div>
+  <div id="toasts"></div><div id="banner"></div><div id="fps"></div>
+  <button id="click" data-l="点击画面继续"></button>
+</div>
+<div id="fade"></div>
+<div id="shop"></div>
+<div id="map"><canvas id="mapc"></canvas><ul id="legend"></ul><footer><span id="mapinfo"></span><span data-l="点击地图设置目的地，再点一次取消；滚轮缩放，拖动平移"></span><button id="mapx" data-l="返回"></button></footer></div>
+<div id="title"></div><div id="menu"></div>
+<div id="load" class="on"><h1 data-l="暮湾"></h1><div id="bar"><i></i></div><span></span></div>
+</body>
+</html>
