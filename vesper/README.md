@@ -15,17 +15,19 @@ Story dialogue is spoken with your computer's own offline voices, so no text is 
 
 ## What to do
 - **Story:** ten missions with cutscenes, marked `!` on the map. If you fail one, press E to go back to the last checkpoint. In a cutscene, Space moves to the next line and F skips it.
-- **Races:** three street races. Drive to a flag marker to enter.
+- **Favours:** ten people across the two islands need help, marked `?` on the map. Tail a car and photograph who it meets, dive to a wreck for a ship's bell, deliver a cake by parachute, collect rocks at a volcano, win a last lap, and more. Some appear only as the story moves on.
+- **Races:** six races, one of them on the new island's race circuit. Drive to a flag marker to enter.
 - **Taxi:** get into a yellow cab and press T to take fares.
 - **Lanterns:** 25 are hidden across the two islands, each with a note from your father.
-- **Lighting the city:** pay for lamp oil in five districts. The lanterns come on street by street, and you collect money there every day.
+- **Lighting the city:** pay for lamp oil in seven districts. The lanterns come on street by street, and you collect money there every day.
 - **Driving:** near misses, drifts, jumps and wrong-way driving build a chain that pays out, unless you crash. They also refill the nitro you get from mission 3.
 - **Garages:** repair, paint and upgrade a car, or make it yours so that it waits outside your home. After mission 5, Chai pays for the cars on his list.
-- **On the street:** eight speed traps, four drift zones, and people who need help.
+- **On the street:** 13 speed traps, seven drift zones, and people who need help.
 - **Police:** crimes raise your wanted level to at most five stars, bringing patrol cars, roadblocks and a helicopter. Stay out of sight until the stars clear, or get a respray at a paint shop while nobody is watching.
-- **Shops you can enter:** more than 80 corner shops, noodle bars, cafés, bars, clothes shops and barbers have a door you can walk through. Buy things, change clothes, get a haircut, or pull a gun and empty the till. Windows and shelves break when you shoot or crash into them.
-- **Towers:** 48 tall buildings have a lobby you can enter and a lift to the roof. Walk at the wall and press Space to climb it, jump, then press Space again for your parachute. Each new rooftop pays a bonus.
-- **Air and sea:** seaplanes wait at the old airfield, the pier and the lighthouse. Jump from a height and press Space for your parachute; landing in a pink ring pays. Under water there are fish, three wrecks and 16 chests, so watch your air.
+- **Shops you can enter:** more than 100 corner shops, noodle bars, cafés, bars, clothes shops and barbers have a door you can walk through. Buy things, change clothes, get a haircut, or pull a gun and empty the till. Windows and shelves break when you shoot or crash into them.
+- **Homes you can enter:** more than 500 houses have a living room, kitchen, bedroom, study and bathroom, and the people in them cook, watch TV and sleep at the right hours. Knock, and someone may ask you in. Crouch at a locked door and press E to pick the lock and search the drawers, but if you wake anyone they call the police. Ten more houses are for sale, and you can rest and save in the ones you buy.
+- **Towers:** 64 tall buildings have a lobby you can enter and a lift to the roof. Walk at the wall and press Space to climb it, jump, then press Space again for your parachute. Each new rooftop pays a bonus.
+- **Air and sea:** seaplanes wait at the old airfield, the pier and the lighthouse. Jump from a height and press Space for your parachute; landing in a pink ring pays. Under water there are fish, five wrecks and 27 chests, so watch your air.
 - **Fishing:** face the sea from the shore, press E to cast, and press it again when the float is pulled under.
 - **Phone:** press P. People on Bayline talk about what you just did, and more followers bring ad money. You can also have a car delivered, buy shops that earn money, or open the camera, which has blur and filters.
 - **People:** say hello, pet a dog, or rob someone. The police only hear about it if somebody saw you, and you can still stop the call before it ends.
@@ -58,9 +60,9 @@ Click the map to set a destination. The full list is under Controls in the menu.
 The game lowers its resolution by itself when the graphics card falls behind. You can also pick Balanced or Fast graphics in Settings, or reduce traffic. On a high-refresh display, set the frame rate limit to Match display for the lowest input delay.
 
 ## Development
-`npm test` checks every road surface, all vehicles, the 3D models, the police, saving, both languages and the server, tries the street activities, interiors, lifts, walking animation, flying, diving and the phone, and has a bot play the whole story. To play only some missions, run `ONLY=s4,s5 node --test test/missions.test.js`. Textures, buildings, terrain, trees and sounds are generated in code while the game loads. `public/js/sim` is the simulation and runs without a browser, `public/js/render` draws it, and `public/js/game` holds input, camera, sound and menus.
+`npm test` checks every road surface, all vehicles, the 3D models, the police, saving, both languages and the server, tries the street activities, interiors, lifts, walking animation, flying, diving and the phone, and has a bot play the whole story and all ten favours. To play only some missions, run `ONLY=s4,s5 node --test test/missions.test.js`. Textures, buildings, terrain, trees and sounds are generated in code while the game loads. `public/js/sim` is the simulation and runs without a browser, `public/js/render` draws it, and `public/js/game` holds input, camera, sound and menus.
 
-Vehicles, people, animals, furniture and street objects are original models described in Python under `tools/` and built with Blender, with three levels of detail each. The results are in `public/models` (33 MB), so you only need Blender to change them. To rebuild, install Blender's Python module in a Python 3.13 environment and run the script:
+Vehicles, people, animals, furniture and street objects are original models described in Python under `tools/` and built with Blender, with three levels of detail each. The results are in `public/models` (35 MB), so you only need Blender to change them. To rebuild, install Blender's Python module in a Python 3.13 environment and run the script:
 
 ```bash
 pip install bpy==5.2.6 numpy

@@ -36,7 +36,7 @@ if ( st >= 20. ) {
   else if ( st == 35. ) { totalEmissiveRadiance += base * vG.w; }
   else { col = base * alb( 10., vF.xy * .09 ).rgb; fD = ( nor( 10., vF.xy * .09 ).rg - .5 ) * 1.2; fR = .5; fM = .25; }
 } else {
-  vec2 duy = vec2( fwidth( vF.x ), fwidth( vF.y ) ); float fh = vG.z, gh = vG.w, u = vF.x, y = vF.y, W = vF.z, Ht = vF.w; if ( gh > 50. ) { gh -= 100.; if ( dist < 78. && fract( 52.98 * fract( dot( gl_FragCoord.xy, vec2( .0671, .00584 ) ) ) ) > smoothstep( 68., 78., dist ) ) discard; } vec3 wt = normalize( vec3( wn.z, 0., - wn.x ) ); if ( st == 8. ) { st = 0.; base *= 1.1; }
+  vec2 duy = vec2( fwidth( vF.x ), fwidth( vF.y ) ); float fh = vG.z, gh = vG.w, u = vF.x, y = vF.y, W = vF.z, Ht = vF.w; if ( gh > 50. ) { bool hs = gh > 150.; gh -= hs ? 200. : 100.; float f0 = hs ? 32. : 68., f1 = hs ? 38. : 78.; if ( dist < f1 && fract( 52.98 * fract( dot( gl_FragCoord.xy, vec2( .0671, .00584 ) ) ) ) > smoothstep( f0, f1, dist ) ) discard; } vec3 wt = normalize( vec3( wn.z, 0., - wn.x ) ); if ( st == 8. ) { st = 0.; base *= 1.1; }
   float mw = st == 0. ? 1.5 : st == 1. ? 2.4 : st == 2. ? 2.6 : st == 3. ? 3.4 : st == 4. ? 2.4 : st == 5. ? 3. : 3.6; float n = max( 1., floor( W / mw ) ); mw = W / n; bool gf = y < gh; float top = step( floor( ( Ht - gh ) / fh ) * fh + gh, y );
   vec2 c = vec2( u / mw, ( y - gh ) / fh ), sz = vec2( mw, fh ); vec4 r = st == 0. ? vec4( .03, .97, .2, .985 ) : st == 1. ? vec4( .26, .74, .22, .84 ) : st == 2. ? vec4( .26, .74, .25, .82 ) : st == 3. ? vec4( .1, .9, .06, .8 ) : st == 4. ? vec4( .2, .8, .24, .82 ) : st == 5. ? vec4( .27, .73, .3, .78 ) : vec4( .012, .988, .3, .86 );
   // 墙面材质

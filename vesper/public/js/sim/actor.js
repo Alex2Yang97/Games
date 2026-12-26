@@ -18,7 +18,7 @@ export class Actor {
   }
   get gun() { return GUNS[this.weapon].cls; }
   knock(vx, vy, vz, dmg, h = 1.2, car = false) { this.hurt(dmg); if (this.dead) this.down = 1e9; else this.down = Math.max(this.down, 1.6 + RND() + dmg * 0.012); this.vx = vx; this.vy = vy; this.vz = vz; this.on = false; this.back = Math.sin(this.yaw) * vx + Math.cos(this.yaw) * vz < 0; this.climb = null; if (this.rag) this.rag.push(vx - this.rag.vx, vy, vz - this.rag.vz); else this.kn = { vx, vy, vz, h, car }; }
-  hurt(d) { if (this.dead) return; this.hp -= d * (this.armor || 1); if (this.hp <= 0) { this.hp = 0; this.dead = true; this.down = 1e9; if (!this.rag) this.kn ||= { vx: this.vx, vy: 0.4, vz: this.vz, h: 1.3 }; } }
+  hurt(d) { if (this.dead) return; this.sleep = 0; this.hp -= d * (this.armor || 1); if (this.hp <= 0) { this.hp = 0; this.dead = true; this.down = 1e9; if (!this.rag) this.kn ||= { vx: this.vx, vy: 0.4, vz: this.vz, h: 1.3 }; } }
   // 期望速度 (wx, wz)；water 返回该处水面高度，没有水则为 -Infinity
   step(dt, g, water, top) {
     this.time += dt; const sp0 = Math.hypot(this.vx, this.vz);
@@ -29,7 +29,7 @@ export class Actor {
     if (this.ragT > 0) this.ragT = Math.max(0, this.ragT - dt);
     if (this.climb) { const c = this.climb; c.t += dt / 0.55; const t = clamp(c.t, 0, 1), a = Math.min(1, t * 1.6), b = clamp((t - 0.45) / 0.55, 0, 1); this.x = lerp(c.x0, c.x1, b); this.z = lerp(c.z0, c.z1, b); this.y = lerp(c.y0, c.y1, a); this.air = 0.6 * (1 - t); this.vx = this.vz = this.vy = 0; if (t >= 1) { this.climb = null; this.on = true; } return; }
     const isDown = this.down > 0; if (isDown) { this.down -= dt; if (this.down <= 0) { this.down = 0; this.wake = 0.6; } }
-    this.fall += ((isDown ? 1 : 0) - this.fall) * Math.min(1, dt * (isDown ? 9 : 4)); if (!isDown && this.fall < 0.01) this.fall = 0; const wl = water(this.x, this.z, this.y);
+    this.fall += ((isDown || this.sleep ? 1 : 0) - this.fall) * Math.min(1, dt * (isDown ? 9 : 4)); if (!isDown && !this.sleep && this.fall < 0.01) this.fall = 0; const wl = water(this.x, this.z, this.y);
     const swim = !isDown && this.y < wl - 1.05 && g.terrain(this.x, this.z) < wl - 1.15 && this.y > wl - 40; this.swim += ((swim ? 1 : 0) - this.swim) * Math.min(1, dt * 6); if (!swim && this.swim < 0.5) this.swim = 0; this.swimming = swim; if (!swim) this.under = false;
     const wx = isDown || this.fall > 0.45 ? 0 : this.wx, wz = isDown || this.fall > 0.45 ? 0 : this.wz, k = swim ? 0.38 : 1, ac = isDown ? (this.on ? 7 : 0.2) : this.on || swim ? (wx || wz ? 13 : 16) : 2.6; this.vx += (wx * k - this.vx) * Math.min(1, dt * ac); this.vz += (wz * k - this.vz) * Math.min(1, dt * ac);
     this.x += this.vx * dt; this.z += this.vz * dt; const ox = this.x, oz = this.z, hit = g.pushCircle(this, isDown ? 0.28 : 0.34, this.y + 0.3, this.y + 1.75); if (hit) { const dx = this.x - ox, dz = this.z - oz, l = Math.hypot(dx, dz); if (l > 1e-4) { const n = (this.vx * dx + this.vz * dz) / l / l; if (n < 0) { if (isDown && -n * l > 6) this.hurt(-n * l * 0.8); this.vx -= dx * n; this.vz -= dz * n; } } this.wall = 0.2; } else this.wall = Math.max(0, (this.wall || 0) - dt);

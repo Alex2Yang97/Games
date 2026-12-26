@@ -3,7 +3,7 @@ import { clamp, angDiff } from './rng.js';
 import { makeVehicle } from './vehicle.js';
 
 const $z = (t) => ({ noodle: 6000, cafe: 7500, barber: 6500, mart: 9000, cloth: 11000, bar: 16000, club: 42000 }[t]);
-export const TRADE = { noodle: '面馆', cafe: '咖啡馆', barber: '理发店', mart: '便利店', cloth: '服装店', bar: '酒吧', club: '俱乐部' };
+export const TRADE = { noodle: '面馆', cafe: '咖啡馆', barber: '理发店', mart: '便利店', cloth: '服装店', bar: '酒吧', club: '俱乐部', house: '住宅' };
 export const FISH = [ // 名字、最深处才有的水深、稀有度、重量范围、每公斤价钱、只在夜里
   ['沙丁鱼', 1.1, 30, 0.1, 0.4, 40], ['鲈鱼', 1.1, 22, 0.6, 3.5, 26], ['鲷鱼', 1.5, 16, 0.5, 3, 34], ['比目鱼', 3, 12, 0.8, 5, 30], ['马鲛鱼', 5, 10, 1.5, 9, 24], ['石斑鱼', 6, 6, 2, 18, 32], ['灯笼鱼', 5, 6, 0.3, 1.2, 260, 1], ['金枪鱼', 10, 3.5, 18, 95, 14], ['剑鱼', 14, 1.4, 60, 210, 12], ['旧皮靴', 0, 7, 0.6, 0.9, 0]];
 const HELLO = [['今天潮气真重。', '晚上好像要下雨。', '你是老岑家的孩子吧？', '灯又亮了几盏，真好。', '别踩着鸽子。', '月牙滩的日落，看一次少一次。'], ['干嘛？', '我赶时间。', '别挡道。']], TIP = ['听说那边藏着一盏旧灯笼，你去看看。', '有渔民说，那片水底下沉着东西。'];
@@ -12,6 +12,7 @@ export class Free {
   constructor(G) {
     this.G = G; this.own = new Set(); this.bank = 0; this.day = null; this.calls = []; this.rod = null; this.catch = {}; this.jumps = {}; this.truckT = 70; this.still = 0; this.fans = 40; this.props = []; const seen = {};
     for (const q of G.w.rooms || []) { if (!$z(q.t)) continue; const n = seen[q.t] = (seen[q.t] || 0) + 1; if (q.t === 'club' ? n > 1 : n % 4 !== 1 || n > 9) continue; this.props.push({ id: q.id ?? q.bid, q, t: q.t, name: G.w.buildings[q.bid]?.name, price: $z(q.t) + (n >> 2) * 1500, pay: Math.round(($z(q.t) + (n >> 2) * 1500) * 0.09 / 10) * 10 }); }
+    { /* 待售的住宅：每一片挑一栋，贵的在枫丘。买下来能在里面休息存档 */ const L = (G.w.rooms || []).filter((q) => q.t === 'house'), D = L.map((q) => [q.seed, q]).sort((a, b) => b[0] - a[0]), got = []; for (const [, q] of D) { if (got.length >= 10) break; if (got.some((o) => Math.hypot(o.x - q.x, o.z - q.z) < 520)) continue; got.push(q); const b = G.w.buildings[q.bid]; this.props.push({ id: q.id, q, t: 'house', price: Math.round((b.w * b.d * (b.h > 5 ? 85 : 62) + (b.zone === 'hill' ? 5200 : 0)) / 100) * 100, pay: 0 }); } }
     this.pads = PADS.map(([x, z, r], i) => ({ i, x, z, r, y: G.g.terrain(x, z) })).filter((p) => p.y > 0.3);
   }
   // ---- 目击者：没人看见就没人报警；看见的人要打几秒电话 ----

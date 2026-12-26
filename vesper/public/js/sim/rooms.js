@@ -2,16 +2,17 @@
 import { rng, clamp } from './rng.js';
 import { masses, STYLE } from './world.js';
 import { look } from '../render/build.js';
+import { homeBoxes, stockHomes } from './homes.js';
 
 // 家具占地：宽、深、高。没写的不挡路
-export const SOLID = { shelf: [1.8, 0.8, 1.55], wallshelf: [1.8, 0.36, 2.2], fridge: [1.32, 0.7, 2.1], counter: [1.92, 0.7, 1.02], table: [0.8, 0.8, 0.76], bar: [1.2, 0.62, 1.08], backbar: [1.8, 0.45, 2.4], sofa: [2, 0.85, 0.75], bed: [1.6, 2.1, 0.6], tv: [1.7, 0.42, 1.3], rack: [1.5, 0.5, 1.5], mirror: [1.2, 0.4, 2], arcade: [0.7, 0.75, 2], pool: [2.45, 1.4, 0.86], dj: [2, 0.75, 1.05], speaker: [0.62, 0.6, 1.7], stove: [1.8, 0.7, 2.6], desk: [1.4, 0.65, 0.76], plant: [0.36, 0.36, 0.9], lift: [2.1, 0.3, 2.75], front: [3.2, 0.85, 1.12], hatch: [2.8, 2.5, 2.95] };
-export const FURN = ['shelf', 'wallshelf', 'fridge', 'counter', 'stool', 'chair', 'table', 'bar', 'backbar', 'sofa', 'bed', 'tv', 'rack', 'mirror', 'barber', 'arcade', 'pool', 'dj', 'speaker', 'stove', 'coffee', 'gunwall', 'plant', 'pendant', 'desk', 'lift', 'front', 'hatch'];
+export const SOLID = { shelf: [1.8, 0.8, 1.55], wallshelf: [1.8, 0.36, 2.2], fridge: [1.32, 0.7, 2.1], counter: [1.92, 0.7, 1.02], table: [0.8, 0.8, 0.76], bar: [1.2, 0.62, 1.08], backbar: [1.8, 0.45, 2.4], sofa: [2, 0.85, 0.75], bed: [1.6, 2.1, 0.6], tv: [1.7, 0.42, 1.3], rack: [1.5, 0.5, 1.5], mirror: [1.2, 0.4, 2], arcade: [0.7, 0.75, 2], pool: [2.45, 1.4, 0.86], dj: [2, 0.75, 1.05], speaker: [0.62, 0.6, 1.7], stove: [1.8, 0.7, 2.6], desk: [1.4, 0.65, 0.76], plant: [0.36, 0.36, 0.9], lift: [2.1, 0.3, 2.75], front: [3.2, 0.85, 1.12], hatch: [2.8, 2.5, 2.95], kitchen: [2.42, 0.63, 2.1], icebox: [0.66, 0.68, 1.78], bath: [1.65, 0.75, 0.58], wc: [0.42, 0.66, 0.8], basin: [0.84, 0.48, 1.95], wardrobe: [1.54, 0.6, 2.1], ctable: [1.1, 0.55, 0.44], nstand: [0.46, 0.4, 0.85], flamp: [0.28, 0.28, 1.6], safe: [0.52, 0.5, 0.62] };
+export const FURN = ['shelf', 'wallshelf', 'fridge', 'counter', 'stool', 'chair', 'table', 'bar', 'backbar', 'sofa', 'bed', 'tv', 'rack', 'mirror', 'barber', 'arcade', 'pool', 'dj', 'speaker', 'stove', 'coffee', 'gunwall', 'plant', 'pendant', 'desk', 'lift', 'front', 'hatch', 'kitchen', 'icebox', 'bath', 'wc', 'basin', 'wardrobe', 'ctable', 'rug', 'art', 'curtain', 'nstand', 'flamp', 'safe'];
 const H = Math.PI / 2, TINT = [[0.32, 0.05, 0.04], [0.05, 0.14, 0.2], [0.1, 0.16, 0.08], [0.3, 0.18, 0.06], [0.16, 0.1, 0.22], [0.08, 0.08, 0.09]];
 // 灯光颜色、地面样式、墙面样式和颜色
 export const STYLES = {
   mart: { light: [1.05, 1.1, 1.12], floor: 0.4, wall: [0.1, 206, 210, 204] }, noodle: { light: [1.2, 0.88, 0.58], floor: 0.7, wall: [0.4, 138, 92, 74] }, cafe: { light: [1.15, 0.86, 0.6], floor: 0.1, wall: [0.7, 178, 160, 136] }, bar: { light: [0.85, 0.42, 0.24], floor: 0.1, wall: [0.4, 84, 62, 52] }, cloth: { light: [1.15, 1.05, 0.95], floor: 0.1, wall: [0.1, 214, 208, 200] },
   lobby: { light: [1.2, 1.02, 0.82], floor: 0.4, wall: [0.1, 206, 192, 172] },
-  barber: { light: [1.1, 1.08, 1.02], floor: 0.4, wall: [0.7, 130, 168, 160] }, arms: { light: [0.95, 0.85, 0.7], floor: 0.7, wall: [0.4, 96, 92, 84] }, home: { light: [0.95, 0.7, 0.46], floor: 0.1, wall: [0.1, 176, 158, 132] }, club: { light: [0.55, 0.2, 0.75], floor: 0.7, wall: [0.4, 50, 42, 60] },
+  barber: { light: [1.1, 1.08, 1.02], floor: 0.4, wall: [0.7, 130, 168, 160] }, arms: { light: [0.95, 0.85, 0.7], floor: 0.7, wall: [0.4, 96, 92, 84] }, house: { light: [1.1, 0.8, 0.54], floor: 0.1, wall: [0.1, 206, 192, 172] }, home: { light: [0.95, 0.7, 0.46], floor: 0.1, wall: [0.1, 176, 158, 132] }, club: { light: [0.55, 0.2, 0.75], floor: 0.7, wall: [0.4, 50, 42, 60] },
 };
 const NAMES = { mart: [14, 12, 21], noodle: [2, 26], cafe: [0, 16], bar: [10, 13, 17], cloth: [20, 24], barber: [22], arms: [11], club: [17], home: [6], lobby: [6] }; // 招牌编号，见 city.js 的 H1
 
@@ -57,7 +58,7 @@ function carve(b, t, terrain, r, near) {
   room.items = o.items.filter((i) => clear(i) && Math.abs(i.x) < hw + 0.1 && Math.abs(i.z) < hd + 0.1).map((i) => { const p = w(i); return { t: i.t, x: p.x, z: p.z, y: fl + i.y, rot: p.yaw, col: i.col, lift: i.y }; }); for (const k of ['clerk', 'till', 'chair', 'wake', 'lift']) if (o[k]) room[k] = w(o[k]); room.seats = o.seats.filter((q) => Math.abs(q.x - (dx - cx)) > 1 || q.z < hd - 2).map(w); room.stand = o.stand.filter((q) => Math.abs(q.x) < hw - 0.3 && Math.abs(q.z) < hd - 0.3).map(w); room.door = at(dx, zb); room.in = at(dx, zb - 1.3); room.out = at(dx, zb + 1.4); return room;
 }
 export function makeRooms(w, terrain) { // 暮湾和晨屿各用各的随机数：先排完暮湾，编号不会变
-  const out = []; stock(w, terrain, out, rng(4177), 0, w.nBase, 84, 48); stock(w, terrain, out, rng(4191), w.nBase, w.buildings.length, 34, 16); return out;
+  const out = []; stock(w, terrain, out, rng(4177), 0, w.nBase, 84, 48); stock(w, terrain, out, rng(4191), w.nBase, w.buildings.length, 34, 16); w.nShops = out.length; stockHomes(w, terrain, out, rng(4211)); return out;
 }
 function stock(w, terrain, out, R, lo, hi, nShop, nTall) {
   const from = out.length, mine = (b) => b.id >= lo && b.id < hi, add = (b, t) => { const q = carve(b, t, terrain, R, w.buildings); if (!q) return false; q.id = out.length; b.room = q; out.push(q); return true; }; for (const [k, t] of [['arms', 'arms'], ['diner', 'noodle'], ['home', 'home'], ['club', 'club']]) for (const id of w.spots[k] || []) if (mine(w.buildings[id])) add(w.buildings[id], t);
@@ -71,10 +72,10 @@ function stock(w, terrain, out, R, lo, hi, nShop, nTall) {
 }
 // 房间的墙、玻璃和家具。底层挖空的那一块体积换成这些盒子
 export function roomBoxes(b, q, add) {
-  const W = b.w, D = b.d, M = masses(b)[0], cs = q.c, sn = q.s, B = (x0, x1, z0, z1, y0, y1, extra) => { if (x1 - x0 < 0.02 || z1 - z0 < 0.02) return null; const x = (x0 + x1) / 2, z = (z0 + z1) / 2; return add({ x: b.x + x * cs + z * sn, z: b.z - x * sn + z * cs, hw: (x1 - x0) / 2, hd: (z1 - z0) / 2, c: cs, s: sn, y0, y1, b, ...extra }); }, lo = b.y - 6, y1 = q.y1;
+  const W = b.w, D = b.d, M = masses(b)[0], cs = q.c, sn = q.s, B = (x0, x1, z0, z1, y0, y1, extra) => { if (x1 - x0 < 0.02 || z1 - z0 < 0.02) return null; const x = (x0 + x1) / 2, z = (z0 + z1) / 2; return add({ x: b.x + x * cs + z * sn, z: b.z - x * sn + z * cs, hw: (x1 - x0) / 2, hd: (z1 - z0) / 2, c: cs, s: sn, y0, y1, b, ...extra }); }, lo = b.y - 6, y1 = q.y1; if (q.t === 'house') homeBoxes(b, q, B); else {
   B(-W / 2, W / 2, -D / 2, D / 2, y1, b.y + M[5]); B(-W / 2, q.ea, -D / 2, D / 2, lo, y1); B(q.eb, W / 2, -D / 2, D / 2, lo, y1); B(q.ea, q.eb, -D / 2, q.za, lo, y1); B(q.ea, q.eb, q.za, q.zb, lo, q.y, { floor: 1 });
   const g = (x0, x1, pane) => B(x0, x1, q.zb - 0.24, q.zb, q.y, y1, pane >= 0 ? { pane, room: q } : {}); q.panes = []; if (q.t === 'club') { g(q.ea, q.dx - 0.85, -1); g(q.dx + 0.85, q.eb, -1); } else for (let i = q.i0; i < q.i1; i++) { const x0 = Math.max(q.ea, i * q.mw - W / 2), x1 = Math.min(q.eb, (i + 1) * q.mw - W / 2), n = q.panes.length; if (i === q.db) { q.panes.push({ x0, x1: q.dx - 0.8, y1: 2.35, side: 1 }, { x0: q.dx + 0.8, x1, y1: 2.35, side: 1 }); q.panes[n].box = g(x0, q.dx - 0.8, n); q.panes[n + 1].box = g(q.dx + 0.8, x1, n + 1); } else { q.panes.push({ x0, x1 }); q.panes[n].box = g(x0, x1, n); } }
-  if (q.roof) { /* 楼顶的电梯房和护墙 */ const { lx, lz, m, y } = q.roof, t = 0.35, z = m[1], x = m[0]; B(lx - 1.4, lx + 1.4, lz - 1.25, lz + 1.25, y, y + 2.95); const pr = y + (b.h > 45 ? 1.3 : 0.9); B(x - m[2] / 2, x + m[2] / 2, z + m[3] / 2 - t, z + m[3] / 2, y, pr); B(x - m[2] / 2, x + m[2] / 2, z - m[3] / 2, z - m[3] / 2 + t, y, pr); B(x - m[2] / 2, x - m[2] / 2 + t, z - m[3] / 2, z + m[3] / 2, y, pr); B(x + m[2] / 2 - t, x + m[2] / 2, z - m[3] / 2, z + m[3] / 2, y, pr); }
+  } if (q.roof) { /* 楼顶的电梯房和护墙 */ const { lx, lz, m, y } = q.roof, t = 0.35, z = m[1], x = m[0]; B(lx - 1.4, lx + 1.4, lz - 1.25, lz + 1.25, y, y + 2.95); const pr = y + (b.h > 45 ? 1.3 : 0.9); B(x - m[2] / 2, x + m[2] / 2, z + m[3] / 2 - t, z + m[3] / 2, y, pr); B(x - m[2] / 2, x + m[2] / 2, z - m[3] / 2, z - m[3] / 2 + t, y, pr); B(x - m[2] / 2, x - m[2] / 2 + t, z - m[3] / 2, z + m[3] / 2, y, pr); B(x + m[2] / 2 - t, x + m[2] / 2, z - m[3] / 2, z + m[3] / 2, y, pr); }
   for (const i of q.items) { const k = SOLID[i.t]; if (!k || i.lift > 0.1) continue; add({ x: i.x, z: i.z, hw: k[0] / 2, hd: k[1] / 2, c: Math.cos(i.rot), s: Math.sin(i.rot), y0: q.y, y1: q.y + k[2], room: q, item: i }); }
 }
 export const inside = (q, x, z, m = 0) => { const dx = x - q.x, dz = z - q.z; return Math.abs(dx * q.c - dz * q.s) < q.hw + m && Math.abs(dx * q.s + dz * q.c) < q.hd + m; };

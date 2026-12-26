@@ -9,24 +9,24 @@ SKIN, HAIR, TOP, PANT, SHOE, EYE, DARK, ACC, METAL, SOLE, GOLD, VEST, LASH = ran
 HIP, CHEST, HEAD, LUA, LFA, RUA, RFA, LTH, LSH, LFT, RTH, RSH, RFT = range(13)
 S0, E0, W0 = (.176, 1.380, -.010), (.235, 1.14, -.020), (.250, .925, .002)
 
-# sex: 1 男 0 女；jaw/nose/brow 控制脸型；hair 发型；top/legs/shoe 服装
+# sex: 1 男 0 女；jaw/nose/brow/wide/fat/lips/eye/age/kind 控制脸型；hair 发型；top/legs/shoe 服装
 LOOK = {
-    'player': dict(sex=1, jaw=1.03, nose=1.0, brow=1.1, hair='crop', top='bomber', legs='jeans', shoe='sneaker', stub=1),
-    'cop': dict(sex=1, jaw=1.12, nose=1.1, brow=1.2, hair='policecap', top='uniform', legs='cargo', shoe='boot'),
-    'gang': dict(sex=1, jaw=1.0, nose=1.05, brow=1.15, hair='hood', top='hoodie', legs='jogger', shoe='sneaker', stub=1),
-    'm1': dict(sex=1, jaw=.96, nose=.95, brow=1.0, hair='curly', top='tee', legs='jeans', shoe='sneaker'),
-    'm2': dict(sex=1, jaw=1.05, nose=1.12, brow=1.0, hair='part', top='shirt', legs='chino', shoe='derby', beard=1),
-    'm3': dict(sex=1, jaw=1.0, nose=1.0, brow=1.05, hair='slick', top='suit', legs='chino', shoe='derby'),
-    'm4': dict(sex=1, jaw=1.08, nose=1.1, brow=1.0, hair='cap', top='tee', legs='shorts', shoe='sneaker', stub=1),
-    'f1': dict(sex=0, jaw=.88, nose=.82, brow=.3, hair='long', top='tee', legs='jeans', shoe='sneaker'),
-    'f2': dict(sex=0, jaw=.85, nose=.85, brow=.3, hair='bun', top='dress', legs='dress', shoe='flat'),
-    'f3': dict(sex=0, jaw=.90, nose=.88, brow=.4, hair='bob', top='bomber', legs='jeans', shoe='boot'),
-    'f4': dict(sex=0, jaw=.87, nose=.8, brow=.3, hair='tail', top='shirt', legs='skirt', shoe='flat'),
+    'player': dict(sex=1, age=.28, jaw=1.03, nose=1.0, brow=1.1, hair='crop', top='bomber', legs='jeans', shoe='sneaker', stub=1),
+    'cop': dict(sex=1, age=.45, wide=1.03, jaw=1.12, nose=1.1, brow=1.2, hair='policecap', top='uniform', legs='cargo', shoe='boot'),
+    'gang': dict(sex=1, age=.35, lips=.9, jaw=1.0, nose=1.05, brow=1.15, hair='hood', top='hoodie', legs='jogger', shoe='sneaker', stub=1),
+    'm1': dict(sex=1, age=.1, lips=1.25, wide=.98, jaw=.96, nose=.95, brow=1.0, hair='curly', top='tee', legs='jeans', shoe='sneaker'),
+    'm2': dict(sex=1, age=.8, eye=.86, fat=.3, jaw=1.05, nose=1.12, brow=1.0, hair='part', top='shirt', legs='chino', shoe='derby', beard=1),
+    'm3': dict(sex=1, age=.55, lips=.85, jaw=1.0, nose=1.0, brow=1.05, hair='slick', top='suit', legs='chino', shoe='derby'),
+    'm4': dict(sex=1, age=.35, wide=1.04, fat=.6, jaw=1.08, nose=1.1, brow=1.0, hair='cap', top='tee', legs='shorts', shoe='sneaker', stub=1),
+    'f1': dict(sex=0, age=.15, kind=.3, lips=1.45, jaw=.88, nose=.82, brow=.3, hair='long', top='tee', legs='jeans', shoe='sneaker'),
+    'f2': dict(sex=0, age=.2, lips=1.4, wide=.98, jaw=.85, nose=.85, brow=.3, hair='bun', top='dress', legs='dress', shoe='flat'),
+    'f3': dict(sex=0, age=.3, lips=1.15, jaw=.90, nose=.88, brow=.4, hair='bob', top='bomber', legs='jeans', shoe='boot'),
+    'f4': dict(sex=0, age=.15, kind=.6, wide=1.01, jaw=.87, nose=.8, brow=.3, hair='tail', top='shirt', legs='skirt', shoe='flat'),
     # 剧情人物：莫姨、阿柴、白鹭、老鲸
-    'mo': dict(sex=0, jaw=.98, nose=1.0, brow=.5, hair='bun', top='shirt', legs='chino', shoe='flat', apron=1),
-    'chai': dict(sex=1, jaw=.93, nose=.92, brow=.95, hair='cap', top='tee', legs='cargo', shoe='boot'),
-    'egret': dict(sex=0, jaw=.92, nose=.92, brow=.5, hair='bob', top='bomber', legs='cargo', shoe='boot'),
-    'whale': dict(sex=1, jaw=1.2, nose=1.22, brow=1.25, hair='slick', top='suit', legs='chino', shoe='derby', stub=1),
+    'mo': dict(sex=0, age=1.0, kind=1, eye=.92, lips=1.0, fat=.45, wide=1.02, jaw=.98, nose=1.0, brow=.5, hair='bun', top='shirt', legs='chino', shoe='flat', apron=1),
+    'chai': dict(sex=1, age=.2, eye=1.04, lips=1.1, jaw=.93, nose=.92, brow=.95, hair='cap', top='tee', legs='cargo', shoe='boot'),
+    'egret': dict(sex=0, age=.55, lips=1.1, wide=.97, jaw=.92, nose=.92, brow=.5, hair='bob', top='bomber', legs='cargo', shoe='boot'),
+    'whale': dict(sex=1, age=1.0, eye=.84, fat=1.0, wide=1.06, jaw=1.2, nose=1.22, brow=1.25, hair='slick', top='suit', legs='chino', shoe='derby', stub=1),
 }
 NAMES = list(LOOK) + ['pistol', 'rifle']
 
@@ -88,53 +88,83 @@ class Body:
 
 
 # ---- 头 ----
+def line(x, y, z, pts, r):  # 沿折线的细管，用来刻皮肤上的沟和耳朵上的棱
+    d = seg(x, y, z, pts[0], pts[1], r, r)
+    for a, b in zip(pts[1:-1], pts[2:]):
+        d = np.minimum(d, seg(x, y, z, a, b, r, r))
+    return d
+
+
 def head(s):
     J, N, Bk, m = s['jaw'], s['nose'], s['brow'], s['sex']
+    age, fat, W, lp, E = s.get('age', .25), s.get('fat', .0), s.get('wide', 1.0), s.get('lips', 1.0 if m else 1.25), s.get('eye', 1.0 if m else 1.12)
 
     def f(x, y, z):
         ax = np.abs(x)
-        d = ell(x, y, z, (0, 1.688, -.012), (.0765, .090, .097))
-        d = smin(d, ell(x, y, z, (0, 1.632, .020), (.061, .085, .074)), .03)
-        d = smin(d, ell(ax, y, z, (.040 * J, 1.594, .004), (.022, .032, .036)), .035)  # 下颌角
-        d = smin(d, ell(ax, y, z, (.011 * J, 1.563, .062), (.020 * J, .017, .020)), .032)  # 下巴
-        d = smin(d, ell(ax, y, z, (.040, 1.633, .052), (.021, .015, .021)), .036)  # 颧骨
-        d = smin(d, ell(ax, y, z, (.023, 1.675, .076), (.024, .008, .0105 + .003 * Bk)), .024)  # 眉弓
-        d = smin(d, ell(x, y, z, (0, 1.600, .078), (.031, .026, .0165)), .028)  # 口轮
-        d = smax(d, -ell(ax, y, z, (.030, 1.655, .103), (.0175, .0115, .0125)), .016)  # 眼窝
-        # 鼻
-        q = cone(x, y, z, (0, 1.668, .087), (0, 1.6285, .1035 + .004 * N), .0062, .0098 * N)
-        q = smin(q, ell(ax, y, z, (.0095 * N, 1.6235, .0975), (.0066 * N, .0058, .0090)), .008)
-        d = smin(d, q, .011)
-        d = smax(d, -ell(ax, y, z, (.0056 * N, 1.6170, .1020), (.0030, .0042, .0048)), .003)
-        # 嘴唇
-        lp = 1 if m else 1.22
-        up = ell(ax, y, z, (.0060, 1.6035, .0920), (.0160, .0046 * lp, .0082 * (.5 + .5 * lp)))
-        lo = ell(x, y, z, (0, 1.5935, .0908), (.0175, .0056 * lp, .0085 * (.5 + .5 * lp)))
-        d = smin(d, smin(up, lo, .0015), .0045)
-        d = smax(d, -ell(x, y, z, (0, 1.5990 + .0008 * np.cos(ax * 160), .1060), (.0235, .0010, .0098)), .0026)
-        d = smax(d, -ell(x, y, z, (0, 1.613, .1025), (.0035, .007, .0035)), .005)  # 人中
-        # 眼睑：包住眼球的一层，留杏仁形开口
-        ey = .0545
-        lid = np.sqrt((ax - .0305) ** 2 + (y - 1.655) ** 2 + (z - .0800) ** 2) - .0138
-        d = smin(d, lid, .006)
-        slope = (ax - .0305) * .10
-        op = ell(ax, y - slope, z, (.0305, 1.6545, .0960), (.0142, .0056 if m else .0066, .0230))
-        d = smax(d, -op, .0014)
-        # 耳
-        ry = y - 1.648
-        ea = ell(ax + ry * .12 + z * .25, y, z + ry * .18, (.0785, 1.648, -.008), (.0085, .0315, .0190))
-        ea = smax(ea, -ell(ax + ry * .12 + z * .25, y, z + ry * .18, (.0875, 1.649, -.004), (.0085, .0225, .0118)), .004)
-        ea = smin(ea, ell(ax, y, z, (.0785, 1.645, .0075), (.0050, .0065, .0042)), .004)
-        d = smin(d, ea, .006)
-        # 脖子
-        r = .0535 if m else .0450
-        nk = cone(x, y, z, (0, 1.40, -.020), (0, 1.58, -.012), r + .006, r)
-        nk = smin(nk, cone(ax, y, z, (.052, 1.605, -.020), (.014, 1.452, .032), .009, .0075), .022)
+        wx = ax / W
+        # 颅骨和脸的大块面
+        d = ell(x, y, z, (0, 1.690, -.014), (.0765 * W, .089, .098))
+        d = smin(d, ell(x, y, z, (0, 1.634, .018), (.0605 * W, .085, .0745)), .03)
+        d = smin(d, ell(x, y, z, (0, 1.708, .036), (.052 * W, .040, .049)), .03)  # 额头
+        d = smax(d, -ell(wx, y, z, (.101, 1.690, .052), (.030, .036, .036)), .022)  # 太阳穴
+        d = smin(d, cone(wx, y, z, (.0480 * J - (0 if m else .004), 1.5985, -.002), (.0165 * J, 1.5590, .055), .0125, .0140 if m else .0125), .030)  # 下颌线
+        d = smin(d, ell(x, y, z, (0, 1.5612, .0655), (.0245 * J, .0150, .0190)), .024)  # 下巴
+        d = smin(d, ell(wx, y, z, (.0415, 1.6350, .0490), (.0205, .0130, .0205)), .032)  # 颧骨
+        d = smax(d, -ell(wx, y, z, (.0835 + .012 * fat + (0 if m else .007), 1.6000, .0560), (.0240, .0240, .0290)), .034)  # 颧骨下面凹进去
+        d = smin(d, ell(ax, y, z, (.0245, 1.6765, .0780), (.0225, .0062 + .0012 * Bk, .0085 + .0032 * Bk)), .016)  # 眉弓
+        d = smin(d, ell(x, y, z, (0, 1.6000, .0785), (.0290, .0245, .0165)), .024)  # 口轮
+        d = smax(d, -ell(ax, y, z, (.0300, 1.6555, .1035), (.0185, .0125, .0140)), .012)  # 眼窝
+        d = smax(d, -ell(ax, y, z, (.0145, 1.6600, .1010), (.0055, .0090, .0085)), .008)  # 内眼角到鼻梁的凹处
+        # 鼻：鼻梁、鼻头、鼻翼、鼻小柱
+        q = cone(x, y, z, (0, 1.6690, .0870), (0, 1.6330, .1035 + .004 * N), .0050 + .0010 * m, .0060 * N)
+        q = smin(q, ell(ax, y, z, (.0022, 1.6272, .1062 + .004 * N), (.0086 * N, .0070, .0076)), .009)
+        q = smin(q, ell(ax, y, z, (.0100 * N, 1.6228, .0975 + .001 * N), (.0058 * N, .0062, .0088)), .0075)
+        q = smin(q, ell(x, y, z, (0, 1.6190, .1005), (.0042, .0036, .0100)), .006)
+        d = smin(d, q, .0075)
+        d = smax(d, -line(ax, y, z, [(.0118 * N, 1.6295, .1035), (.0172 * N, 1.6260, .0990), (.0175 * N, 1.6195, .0935)], .0006), .0042)  # 鼻翼沟
+        d = smax(d, -ell(ax, y, z, (.0060 * N, 1.6158, .1010), (.0030, .0034, .0054)), .0026)  # 鼻孔
+        # 法令纹：年纪越大越深
+        d = smax(d, -line(ax, y, z, [(.0195 * N, 1.6225, .0935), (.0265, 1.6110, .0880), (.0310, 1.5960, .0800)], .0006 + .0011 * age), .0070)
+        # 嘴：上唇有唇峰，下唇两瓣，嘴角收进去，下面一道颏唇沟
+        up = ell(ax, y, z, (.0050, 1.60330, .0930), (.0105, .0042 * lp, .0078 * (.5 + .5 * lp)))
+        up = smin(up, ell(ax, y, z, (.0130, 1.6010, .0885), (.0095, .0030 * lp, .0070)), .005)
+        lo = smin(ell(ax, y, z, (.0052, 1.5937, .0920), (.0105, .0052 * lp, .0082 * (.5 + .5 * lp))), ell(ax, y, z, (.0135, 1.5958, .0875), (.0080, .0032 * lp, .0068)), .006)
+        d = smin(d, smin(up, lo, .0012), .0034)
+        d = smax(d, -ell(x, y, z, (0, 1.5990 + .0009 * np.cos(ax * 210), .1060), (.0240, .0009, .0112)), .0020)
+        d = smax(d, -ell(ax, y, z, (.0244, 1.5987, .0900), (.0012, .0012, .0050)), .0070)  # 嘴角
+        d = smax(d, -ell(x, y, z, (0, 1.6125, .1030), (.0030, .0062, .0036)), .0035)  # 人中
+        d = smax(d, -ell(x, y, z, (0, 1.5815, .1010), (.0170, .0034, .0098)), .0075)  # 颏唇沟
+        # 眼睑：包住眼球，留杏仁形开口；上面有双眼皮褶，下面有卧蚕
+        lid = np.sqrt((ax - .0305) ** 2 + (y - 1.655) ** 2 + (z - .0800) ** 2) - .0137
+        d = smin(d, lid, .0045)
+        d = smin(d, ell(ax, y + (ax - .030) * .03 + .0012 * age, z, (.0305, 1.6686, .0842), (.0128, .0034, .0062)), .0065)  # 眶上的软肉
+        d = smin(d, ell(ax, y, z, (.0300, 1.6448, .0862), (.0125, .0020 + .0010 * age, .0052)), .0042)
+        u = ax - .0305
+        op = ell(ax, y - u * .11, z, (.0305, 1.6546, .0960), (.0145, .0053 * E, .0230))
+        op = smin(op, ell(ax, y, z, (.0172, 1.6530, .0905), (.0028, .0015, .0090)), .0020)  # 内眼角
+        d = smax(d, -op, .0010)
+        # 耳：耳廓、对耳轮、耳甲、耳屏、耳垂
+        ry = y - 1.650
+        ex, ez = ax + ry * .10 + z * .30, z + ry * .20
+        ea = ell(ex, y, ez, (.0755 * W, 1.652, -.010), (.0070, .0300, .0178))
+        ea = smin(ea, ell(ex, y, ez, (.0740 * W, 1.6300, -.0040), (.0046, .0068, .0068)), .008)
+        ea = smax(ea, -ell(ex, y, ez, (.0835 * W, 1.6530, -.0095), (.0078, .0235, .0125)), .0030)
+        ea = smin(ea, line(ex, y, ez, [(.0765 * W, 1.6720, -.0150), (.0785 * W, 1.6580, -.0165), (.0770 * W, 1.6400, -.0100)], .0026), .0035)
+        ea = smin(ea, ell(ax, y, z, (.0745 * W, 1.6460, .0085), (.0044, .0056, .0036)), .004)
+        d = smin(d, ea, .0055)
+        # 脖子：斜方肌、胸锁乳突肌、喉结、锁骨窝
+        r = .0505 if m else .0425
+        nk = cone(x, y, z, (0, 1.40, -.024), (0, 1.58, -.016), r + .008, r)
+        nk = smin(nk, cone(ax, y, z, (.022, 1.545, -.044), (.066, 1.440, -.040), .014 if m else .009, .009), .024)
+        nk = smin(nk, cone(ax, y, z, (.054, 1.610, -.022), (.012, 1.446, .034), .0095, .0085), .014)
         if m:
-            nk = smin(nk, ell(x, y, z, (0, 1.512, .037), (.010, .013, .011)), .014)
-        else:
+            nk = smin(nk, ell(x, y, z, (0, 1.514, .0345), (.0085, .0120, .0110)), .012)
+        nk = smax(nk, -ell(x, y, z, (0, 1.4420, .0560), (.0110, .0110, .0130)), .012)
+        if not m:
             nk = smin(nk, ell(x, y, z, (0, 1.42, .0), (.10, .028, .055)), .04)
-        return smin(d, nk, .018)
+        if fat > 0:
+            nk = smin(nk, ell(x, y, z, (0, 1.560, .022), (.050, .020 + .010 * fat, .040)), .03)
+        return smin(d, nk, .016)
 
     def g(x, y, z):  # 胸口皮肤，领口里露出来的部分
         d = f(x, y, z)
@@ -191,14 +221,14 @@ def hair(kind, m, soft=1.0):
             d = cap_(x, y, z, .004 + .016 * t) - .010 * bump(z, .075, .06) * t
             d = smax(d, -face(x, y, z, 1.742), .008)
             d = smax(d, 1.585 - y + np.maximum(z + .02, 0) * .7, .01)
-            return d + st(x, y, z, 260, 60, 190, .0030) * (.35 + t) + .0025 * np.sin(x * 130 + z * 90) * t
+            return d + st(x, y, z, 260, 60, 190, .0019) * (.35 + t) + .0025 * np.sin(x * 130 + z * 90) * t
     elif kind == 'part':
         def f(x, y, z):
             t = step(1.67, 1.76, y)
             d = cap_(x, y, z, .004 + .017 * t) - .012 * bump(x, -.015, .06) * t * step(-.06, .05, z) + .007 * bump(x, .042, .010) * t
             d = smax(d, -face(x, y, z, 1.744), .007)
             d = smax(d, 1.585 - y + np.maximum(z + .02, 0) * .7, .01)
-            return d + st(x, y, z, 120, 40, 330, .0022)
+            return d + st(x, y, z, 120, 40, 330, .0014)
     elif kind == 'slick':
         def f(x, y, z):
             t = step(1.67, 1.76, y)
@@ -223,7 +253,7 @@ def hair(kind, m, soft=1.0):
             side = cone(ax, y, z, (.076, 1.700, .018), (.094, 1.40, .034), .023, .014)
             d = smin(d, fall, .03)
             d = smin(smax(d, -face(x, y, z, 1.742, .066), .010), smax(side, -box(x, y, z, (0, 1.62, .13), (.069, .12, .085), .04), .01), .015)
-            return d + .0032 * np.sin(x * 230 + z * 160 + 2.4 * np.sin(y * 17 + x * 14)) + .002 * np.sin(x * 90 + y * 22)
+            return d + .0018 * np.sin(x * 230 + z * 160 + 2.4 * np.sin(y * 17 + x * 14)) + .002 * np.sin(x * 90 + y * 22)
     elif kind == 'bob':
         def f(x, y, z):
             t = step(1.62, 1.75, y)
@@ -234,7 +264,7 @@ def hair(kind, m, soft=1.0):
             d = smin(d, smin(q, side, .03), .03)
             d = smax(d, -face(x, y, z, 1.722, .064), .010)  # 刘海
             d = smax(d, 1.535 + .10 * np.maximum(-z, 0) - y, .012)
-            return d + .0028 * np.sin(x * 250 + z * 170 + 1.6 * np.sin(y * 24))
+            return d + .0015 * np.sin(x * 250 + z * 170 + 1.6 * np.sin(y * 24))
     elif kind in ('bun', 'tail'):
         def f(x, y, z):
             t = step(1.66, 1.76, y)
@@ -242,7 +272,7 @@ def hair(kind, m, soft=1.0):
             d = smax(d, -face(x, y, z, 1.746, .068), .008)
             d = smax(d, 1.572 - y + np.maximum(z + .02, 0) * .7, .012)
             g = np.sin(np.arctan2(x, y - 1.70) * 26 + z * 60)
-            d = d + .0018 * g
+            d = d + .0010 * g
             if kind == 'bun':
                 b = ell(x, y, z, (0, 1.735, -.118), (.040, .038, .034)) + .0035 * np.sin(np.arctan2(y - 1.735, x) * 5 + np.hypot(x, y - 1.735) * 260)
                 return smin(d, b, .012)
@@ -773,7 +803,7 @@ def head_parts(M, b, s):
     k = s['hair']
     deep = s['top'] in ('dress', 'tee', 'bomber', 'shirt', 'suit', 'uniform', 'hoodie')
     y0 = 1.335 if s['top'] == 'dress' else 1.385
-    M.surf(lambda x, y, z: smax(g(x, y, z), y0 - y, .004), (-.16, y0 - .01, -.13), (.16, 1.80, .14), .0022, [6200, 1250, 230], SKIN, wt_head)
+    M.surf(lambda x, y, z: smax(g(x, y, z), y0 - y, .004), (-.16, y0 - .01, -.13), (.16, 1.80, .14), .00165, [11000, 1500, 240], SKIN, wt_head)
     for sg in (1, -1):
         def eye(q):
             n = [16, 10][M.lod]
@@ -787,8 +817,14 @@ def head_parts(M, b, s):
 
         def brow(q):
             t = np.linspace(0, 1, 12)
-            w = np.interp(t, [0, .15, .6, 1], [.0050, .0078, .0062, .0014]) * (1.0 if s['sex'] else .72)
-            ribbon(q, f, [(sg * (.0125 + .0375 * u), (1.6718 + .0068 * np.sin(u * 2.2) - .003 * u if s['sex'] else 1.6738 + .0070 * np.sin(u * 2.3) - .002 * u), .11 - .02 * u) for u in t], w, HAIR, .0008, .0013)
+            zs = np.linspace(.125, .03, 400)
+
+            def on(x, y):  # 从正前方看过去，这一点落在脸上的深度
+                v = f(np.full(400, x), np.full(400, y), zs)
+                return zs[int(np.argmax(v < 0))]
+            w = np.interp(t, [0, .06, .25, .6, 1], [.0024, .0050, .0068, .0054, .0010]) * (1.0 if s['sex'] else .72)
+            by = [(1.6715 + .0052 * u + .0046 * np.sin(u * 2.7)) if s['sex'] else (1.6735 + (.0048 - .006 * s.get('kind', 0)) * u + .0048 * np.sin(u * 2.7)) for u in t]
+            ribbon(q, f, [(sg * (.0125 + .0375 * u), yy, on(sg * (.0125 + .0375 * u), yy)) for u, yy in zip(t, by)], w, HAIR, .0008, .0013)
 
         def lash(q):
             t = np.linspace(0, 1, 10)
@@ -808,9 +844,9 @@ def head_parts(M, b, s):
             ax = np.abs(x)
             hi = 1.586 + np.maximum(ax - .030, 0) * 1.35 + .030 * step(.052, .062, ax)
             st = np.maximum(np.abs(y - 1.6125 + ax * .25) - .0050, ax - .030)  # 上唇胡
-            d = smax(d, np.minimum(y - np.minimum(hi, 1.655), st), .003)
+            d = smax(d, np.minimum(y - np.minimum(hi, 1.655), st), .006)
             d = smax(d, -.002 - z + np.maximum(1.60 - y, 0) * -.2, .006)
-            return smax(d, 1.545 - y, .008)
+            return smax(d, 1.551 + .10 * np.maximum(.05 - z, 0) - y, .014)
         M.surf(bd, (-.10, 1.53, -.02), (.10, 1.67, .13), .0030, [1300, 300, 60], HAIR, fix(HEAD))
     if k == 'cap':
         def cp(x, y, z):

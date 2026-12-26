@@ -57,7 +57,8 @@ vec3 lampLight( vec3 wp, vec3 n ) {
 }
 /* 在不在室内：天光挡在外面，换成天花板上一排排灯 */
 float gIn = 0.; vec3 gRl = vec3( 0. );
-void indoor( vec3 p, vec3 n ) { for ( int i = 0; i < 4; i ++ ) { if ( i >= uRmN ) break; vec4 a = uRmA[ i ], b = uRmB[ i ], c = uRmC[ i ]; vec2 d = p.xz - a.xy, q = vec2( d.x * a.z - d.y * a.w, d.x * a.w + d.y * a.z ); if ( abs( q.x ) < b.x && abs( q.y ) < b.y && p.y > b.z - .3 && p.y < b.w + .05 ) { gIn = smoothstep( 0., 1.6, b.y - q.y ); vec2 l = ( floor( q / 2.8 ) + .5 ) * 2.8 - q; vec3 v = vec3( l.x, b.w - .25 - p.y, l.y ); vec3 nl = vec3( n.x * a.z - n.z * a.w, n.y, n.x * a.w + n.z * a.z ); float r2 = dot( v, v ); gRl = c.rgb * ( .42 + .22 * n.y + 1.9 * max( dot( nl, v ) / sqrt( r2 ), 0. ) / ( 1. + r2 * .42 ) ); return; } } }
+float roomSun( vec3 p ) { for ( int i = 0; i < 4; i ++ ) { if ( i >= uRmN ) break; vec4 a = uRmA[ i ], b = uRmB[ i ]; vec2 d = p.xz - a.xy, q = vec2( d.x * a.z - d.y * a.w, d.x * a.w + d.y * a.z ); if ( abs( q.x ) < b.x && q.y > - b.y && q.y < b.y - .1 && p.y > b.z - .1 && p.y < b.w + .05 ) return smoothstep( .3, .42, b.w - p.y ) * ( 1. - smoothstep( 4.5, 6., b.y - q.y ) ); } return 1.; } // 太阳只能从窗户照进来，够不到天花板和最里面
+void indoor( vec3 p, vec3 n ) { for ( int i = 0; i < 4; i ++ ) { if ( i >= uRmN ) break; vec4 a = uRmA[ i ], b = uRmB[ i ], c = uRmC[ i ]; vec2 d = p.xz - a.xy, q = vec2( d.x * a.z - d.y * a.w, d.x * a.w + d.y * a.z ); if ( abs( q.x ) < b.x && abs( q.y ) < b.y && p.y > b.z - .3 && p.y < b.w + .05 ) { gIn = smoothstep( 0., 1.6, b.y - q.y ); vec2 l = ( floor( q / 2.8 ) + .5 ) * 2.8 - q; vec3 v = vec3( l.x, b.w - .25 - p.y, l.y ); vec3 nl = vec3( n.x * a.z - n.z * a.w, n.y, n.x * a.w + n.z * a.z ); if ( nl.z < - .5 && q.y < b.y - .1 ) gIn = max( gIn, .82 ); float r2 = dot( v, v ); gRl = c.rgb * ( .42 + .22 * n.y + 1.9 * max( dot( nl, v ) / sqrt( r2 ), 0. ) / ( 1. + r2 * .42 ) ); return; } } }
 vec4 alb( float layer, vec2 uv ) { vec4 t = texture( uAlb, vec3( uv, layer ) ); t.rgb *= t.rgb; return t; }
 vec4 nor( float layer, vec2 uv ) { return texture( uNor, vec3( uv, layer ) ); }
 `;
@@ -79,7 +80,7 @@ gl_FragColor = vec4( min( outgoingLight, vec3( 60. ) ), diffuseColor.a );`;
     float csN = fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( .06711056, .00583715 ) ) ) );
     float sh = 1.;
     if ( ${inside(0, 0.49)} ) sh = ${cas(0)}; else if ( ${inside(1, 0.49)} ) sh = ${cas(1)}; else if ( ${inside(2, 0.49)} ) sh = ${cas(2)};
-    directLight.color *= sh * cloudShade( vWPos ); if ( vWPos.y < -.25 && uUnder > .5 ) { float ca = texture2D( uNoise, vWPos.xz * .11 + uTime * .013 ).a - texture2D( uNoise, vWPos.xz * .13 - uTime * .011 + .5 ).a; directLight.color *= exp( vWPos.y * vec3( .16, .05, .035 ) ) * ( .45 + 2.2 * pow( 1. - abs( ca ) * 2.2, 5. ) ); }
+    directLight.color *= sh * cloudShade( vWPos ); if ( uRmN > 0 ) directLight.color *= roomSun( vWPos ); if ( vWPos.y < -.25 && uUnder > .5 ) { float ca = texture2D( uNoise, vWPos.xz * .11 + uTime * .013 ).a - texture2D( uNoise, vWPos.xz * .13 - uTime * .011 + .5 ).a; directLight.color *= exp( vWPos.y * vec3( .16, .05, .035 ) ) * ( .45 + 2.2 * pow( 1. - abs( ca ) * 2.2, 5. ) ); }
   }
   #endif
   RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );

@@ -14,7 +14,7 @@ export class Cast { // 剧情人物：平时站在任务起点等玩家，过场
   drop(name) { const a = this.npc[name]; if (a) a.gone = true; delete this.npc[name]; }
   clear() { for (const k of Object.keys(this.npc)) this.drop(k); }
   update(dt) {
-    const G = this.G, m = G.me, n = G.missions.nextStory, on = G.missions.cur || G.missions.taxi || G.cine.on; if (n && !on && n.at && !n.at.far && !this.npc[n.who] && Math.hypot(n.at.x - m.x, n.at.z - m.z) < 130) { const a = n.at, s = Math.sin(a.h || 0), c = Math.cos(a.h || 0); this.put(n.who, a.x - s * 0.95, a.z - c * 0.95, a.y, a.h || 0); }
+    const G = this.G, m = G.me, on = G.missions.cur || G.missions.taxi || G.cine.on; if (!on) for (const n of G.missions.offers) if (!n.at.far && !this.npc[n.who] && Math.hypot(n.at.x - m.x, n.at.z - m.z) < 130) { const a = n.at, s = Math.sin(a.h || 0), c = Math.cos(a.h || 0); this.put(n.who, a.x - s * 0.95, a.z - c * 0.95, a.y, a.h || 0); }
     for (const k in this.npc) { const a = this.npc[k], d = Math.hypot(a.x - m.x, a.z - m.z); if (d > 170 && !a.keep) { this.drop(k); continue; } if (G.cine.on) continue; a.talk = 0; { const w = d < 9 && k !== '老鲸' ? 0.55 : 0; a.smile = (a.smile || 0) + (w - (a.smile || 0)) * Math.min(1, dt * 2); } a.gest = (a.gest || 0) * (1 - dt * 3); a.wx = a.wz = 0; const to = d < 7 ? Math.atan2(m.x - a.x, m.z - a.z) : a.home; if (!a.kneel) a.face(to, dt, 3); a.arms = (a.arms || 0) + ((d > 7 && !a.kneel && k !== '莫姨' ? 1 : 0) - (a.arms || 0)) * Math.min(1, dt * 3); }
   }
 }
