@@ -111,28 +111,6 @@ def lantern(l):
     return p
 
 
-def hydrant(l):
-    p, r, s = Part(), M([.62, .15, .04], .15, .4), M([.72, .68, .6], .3, .4)
-    n = [24, 12, 7][l]
-    lathe(p, [(0, .80), (.03, .80), (.036, .785), (.036, .755), (.06, .75), (.11, .725), (.135, .68), (.142, .64), (.165, .632), (.165, .605), (.128, .598), (.122, .56), (.118, .18), (.128, .15), (.175, .142), (.175, .112), (.135, .105), (.135, .05), (.19, .042), (.19, 0)], r, n=n, angle=40)
-    if l < 2:
-        lathe(p, [(0, .845), (.018, .845), (.026, .83), (.026, .80)], s, n=5)
-        for sx in (1, -1):
-            lathe(p, [(0, .235), (.02, .235), (.024, .225), (.024, .205), (.062, .20), (.07, .19), (.07, .15), (.052, .145), (.052, .08)], s if l == 0 else r, (0, .47, 0), (0, 0, -np.pi / 2 * sx), n=n)
-        lathe(p, [(0, .235), (.024, .235), (.028, .225), (.028, .205), (.082, .20), (.09, .19), (.09, .15), (.068, .145), (.068, .08)], s, (0, .40, 0), (-np.pi / 2, 0, 0), n=n)
-    if l == 0:
-        for x, y, z in ringpts(8, .152, .632):
-            bolt(p, (x, y, z), .012, r)
-        for x, y, z in ringpts(8, .158, .142):
-            bolt(p, (x, y, z), .012, r)
-        for i in range(8):
-            a = i / 8 * 2 * np.pi
-            tube(p, [(np.cos(a) * q, h, np.sin(a) * q) for q, h in ((.05, .757), (.095, .738), (.125, .70), (.14, .65))], .008, r, 5)
-        for sx in (1, -1):
-            tube(p, [(sx * .2, .43, -.03), (sx * .185, .36, -.07), (sx * .14, .34, -.1), (sx * .11, .38, -.09)], .006, M(*STEEL), 5)
-    return p
-
-
 def bin_(l):
     p, g = Part(), M([.045, .12, .10], .35, .45)
     n = [28, 14, 8][l]
@@ -156,35 +134,6 @@ def bin_(l):
     if l == 0:
         lathe(p, [(.27, .07), (.29, .04), (.29, 0)], g, n=n)
         rbox(p, .16, .11, .01, M([.8, .78, .72], 0, .5), (0, .76, -.305), (.06, 0, 0), .004)
-    return p
-
-
-def bench(l):
-    p, w, i = Part(), M([.34, .185, .09], 0, .5), M(*IRON)
-    sg, r = [2, 1, 1][l], [.012, .01, 0][l]
-    seat = [(-.22, .455), (-.12, .462), (-.02, .458), (.08, .448), (.17, .44)]
-    back = [(.24, .56, .2), (.265, .665, .22), (.29, .77, .24), (.315, .875, .26)]
-    for z, y in seat:
-        rbox(p, 1.84, .034, .084, w, (0, y, z), r=r, seg=sg)
-    for z, y, a in back:
-        rbox(p, 1.84, .086, .03, w, (0, y, z), (a, 0, 0), r, sg)
-    for x in (-.76, 0, .76) if l == 0 else (-.76, .76):
-        if l == 2:
-            rbox(p, .05, .44, .44, i, (x, .22, 0), r=0)
-            continue
-        n = [8, 5][l]
-        tube(p, [(x, 0, -.27), (x, .12, -.235), (x, .30, -.235), (x, .41, -.25), (x, .435, -.18), (x, .43, 0), (x, .415, .17), (x, .47, .222), (x, .66, .285), (x, .93, .35)], .022, i, n)
-        tube(p, [(x, .42, .15), (x, .25, .19), (x, .1, .25), (x, 0, .30)], .022, i, n)
-        if x:
-            tube(p, [(x, .42, -.24), (x, .56, -.26), (x, .655, -.24), (x, .68, -.15), (x, .675, .05), (x, .66, .22), (x, .64, .28)], .02, i, n)
-            if l == 0:
-                a = np.linspace(0, 1.7 * np.pi, 16)
-                tube(p, [(x, .55 + .055 * np.sin(q), -.06 + .055 * np.cos(q)) for q in a], .01, i, 5)
-        for z in (-.27, .30):
-            rbox(p, .07, .018, .09, i, (x, .009, z), r=.004, seg=1)
-        if l == 0:
-            for z, y in seat:
-                bolt(p, (x, y + .017, z), .009, M(*STEEL), h=.004)
     return p
 
 
@@ -293,39 +242,6 @@ def busstop(l):
         rbox(p, .3, .5, .02, M([.88, .86, .8], 0, .5), (1.98, 1.55, -.735), r=.006, seg=1)
         for i in range(6 if l == 0 else 0):
             rbox(p, .22, .016, .004, M([.1, .3, .33] if i == 0 else [.35, .35, .35], 0, .5), (1.98, 1.72 - i * .062, -.747), r=0)
-    return p
-
-
-def planter(l):
-    p, c = Part(), M([.37, .35, .32], 0, .85)
-    rbox(p, 1.5, .5, .72, c, (0, .25, 0), r=[.02, .015, 0][l], seg=2)
-    for s in (1, -1):
-        rbox(p, 1.6, .08, .09, c, (0, .52, s * .365), r=[.018, .012, 0][l])
-        rbox(p, .09, .08, .66, c, (s * .755, .52, 0), r=[.018, .012, 0][l])
-    rbox(p, 1.42, .04, .64, M([.05, .035, .025], 0, .95), (0, .5, 0), r=0)
-    if l == 0:
-        for i in range(3):
-            rbox(p, .4, .3, .02, M([.33, .31, .28], 0, .9), ((i - 1) * .48, .25, -.36), r=.008)
-    R = np.random.default_rng(5)
-    G = [M(q, 0, .8) for q in ([.045, .1, .022], [.07, .15, .03], [.1, .19, .045], [.035, .075, .02])]
-    for i in range([620, 170, 48][l]):
-        b = np.array([R.uniform(-.66, .66), .52, R.uniform(-.25, .25)])
-        h = .08 + .36 * (1 - (b[0] / .8) ** 4 * .6) * (1 - (b[2] / .34) ** 2 * .6)
-        a = R.uniform(0, 6.283)
-        o = np.array([np.cos(a) * .1 * R.uniform(0, 1), h * R.uniform(.05, 1) ** .7, np.sin(a) * .06])
-        d = np.array([np.cos(a), R.uniform(.1, .9), np.sin(a)])
-        d /= np.linalg.norm(d)
-        leaf(p, b + o, d, (0, 1, 0), R.uniform(.09, .15) * [1, 1.7, 2.8][l], .026 * [1, 1.7, 2.8][l], G[i % 4])
-    C = [M(q, 0, .7) for q in ([.8, .16, .22], [.9, .55, .12], [.85, .75, .7])]
-    for i in range([30, 14, 6][l]):
-        x, z = R.uniform(-.62, .62), R.uniform(-.24, .24)
-        y = .60 + .38 * (1 - (x / .8) ** 4 * .6) * (1 - (z / .34) ** 2 * .6)
-        k = C[int(R.integers(3))]
-        for j in range([5, 3, 2][l]):
-            a = j / [5, 3, 2][l] * 6.283 + i
-            leaf(p, (x, y, z), (np.cos(a) * .9, .35, np.sin(a) * .9), (0, 1, 0), [.05, .075, .12][l], [.02, .03, .05][l], k)
-        if l == 0:
-            lathe(p, [(0, .014), (.012, .008), (.012, 0)], M([.75, .5, .08], 0, .7), (x, y + .004, z), n=6)
     return p
 
 
@@ -524,7 +440,181 @@ def crate(l):
     return p
 
 
-FN = {'lamp': lamp, 'lantern': lantern, 'hydrant': hydrant, 'bin': bin_, 'bench': bench, 'mailbox': mailbox, 'busstop': busstop, 'planter': planter, 'vending': vending, 'rail': rail, 'signal': signal, 'crate': crate}
+def _hash(i, j, k):
+    h = np.sin(i * 127.1 + j * 311.7 + k * 74.7) * 43758.5453
+    return h - np.floor(h)
+
+
+def _noise(P):
+    """三维值噪声，-1 到 1"""
+    f = np.floor(P)
+    t = P - f
+    t = t * t * (3 - 2 * t)
+    o = 0
+    for a in (0, 1):
+        for b in (0, 1):
+            for c in (0, 1):
+                w = (t[:, 0] if a else 1 - t[:, 0]) * (t[:, 1] if b else 1 - t[:, 1]) * (t[:, 2] if c else 1 - t[:, 2])
+                o = o + w * _hash(f[:, 0] + a, f[:, 1] + b, f[:, 2] + c)
+    return o * 2 - 1
+
+
+def _ribbed(p, pts, R, k, n, ribs):
+    """带棱的茎：沿折线扫一圈起伏的截面"""
+    pts, rows = np.asarray(pts, F), []
+    for i, c in enumerate(pts):
+        d = pts[min(i + 1, len(pts) - 1)] - pts[max(i - 1, 0)]
+        d /= np.linalg.norm(d)
+        s = np.cross([0, .05, 1], d)
+        s /= np.linalg.norm(s)
+        t = np.cross(d, s)
+        a = np.arange(n + 1) / n * 2 * np.pi
+        w = 1 + (.13 * np.cos(a * ribs) if ribs else 0 * a)
+        o = np.cos(a)[:, None] * s + np.sin(a)[:, None] * t
+        rows.append((c + o * (R[i] * w)[:, None], o * .8 + d * (.6 if i == len(pts) - 1 else .05)))
+    for i in range(len(rows) - 1):
+        for j in range(n):
+            q = [(i, j), (i + 1, j), (i + 1, j + 1), (i, j), (i + 1, j + 1), (i, j + 1)]
+            p.add([rows[a][0][b] for a, b in q], [rows[a][1][b] for a, b in q], k)
+
+
+def cactus(l):
+    p, g = Part(), M([.075, .15, .06], 0, .75)
+    n, r = [(48, 12), (12, 0), (6, 0)][l]
+    m = [14, 8, 5][l]
+    def cap(P, r0):
+        t = np.linspace(0, 1, m)
+        return [r0 * (1 - .12 * x) * (np.sqrt(max(0, 1 - ((x - .9) / .1) ** 2)) if x > .9 else 1) + .004 for x in t]
+    y = np.linspace(-.3, 4.1, m)
+    _ribbed(p, [(.03 * np.sin(q), q, 0) for q in y], cap(y, .25), g, n, r)
+    for sx, y0, h, o in ((1, 1.7, 1.55, .62), (-1, 2.15, 1.15, .55)):
+        t = np.linspace(0, 1, m)
+        arm = []
+        for q in t:
+            a = min(1, q / .4) * np.pi / 2
+            arm.append((sx * (.12 + o * np.sin(a)), y0 + .28 * (1 - np.cos(a)) + max(0, q - .4) / .6 * h, .02 * sx))
+        _ribbed(p, arm, cap(t, .165), g, n * 3 // 4 if l == 0 else n, 9 if l == 0 else 0)
+    if l == 0:
+        f, w = M([.78, .7, .52], 0, .6), M([.62, .12, .16], 0, .5)
+        for i in range(9):
+            a = i * 2.4
+            lathe(p, [(.05, .07), (.03, .02), (.02, 0)], w if i % 3 else f, (np.cos(a) * .15, 4.02 + .03 * (i % 2), np.sin(a) * .15), n=7, both=True)
+        q = M([.6, .55, .4], 0, .6)
+        for i in range(130):
+            a, h = i * 2.39996, .4 + (i / 130) * 3.4
+            d = np.array([np.cos(a), .15, np.sin(a)])
+            leaf(p, d * .27 + [0, h, 0], d, [0, 1, 0], .07, .004, q)
+    return p
+
+
+def reed(l):
+    p = Part()
+    ks = [M([.12, .2, .05], 0, .75), M([.2, .24, .07], 0, .75), M([.3, .27, .12], 0, .8)]
+    br = M([.13, .065, .03], 0, .9)
+    n = [46, 20, 9][l]
+    for i in range(n):
+        a, d = i * 2.39996, .62 * np.sqrt((i + .5) / n)
+        b = np.array([np.cos(a) * d, -.1, np.sin(a) * d])
+        h = 1.35 + .8 * _hash(i, 1, 2)
+        o = np.array([np.cos(a * 1.7), 0, np.sin(a * 1.7)]) * (.12 + .3 * _hash(i, 5, 1))
+        w = [.017, .03, .055][l]
+        s = np.cross(o, [0, 1, 0])
+        s = s / np.linalg.norm(s) * w
+        k = ks[i % 3]
+        m = [4, 2, 1][l]
+        prev = (b - s, b + s)
+        for j in range(1, m + 1):
+            t = j / m
+            c = b + np.array([0, h * t, 0]) + o * t * t * 1.4
+            e = s * (1 - t * .92)
+            cur = (c - e, c + e)
+            nn = [np.array([0, .75, 0]) + o] * 6
+            p.add([prev[0], prev[1], cur[1], prev[0], cur[1], cur[0]], nn, k)
+            p.add([prev[0], cur[1], prev[1], prev[0], cur[0], cur[1]], nn, k)
+            prev = cur
+        if i % 6 == 2 and l < 2:
+            c = b + np.array([0, h * .97, 0]) + o * 1.3
+            tube(p, [b, b + [0, h * .5, 0] + o * .35, c], .008, k, 4)
+            lathe(p, [(0, .26), (.02, .24), (.024, .04), (0, 0)][::1], br, c, n=[7, 4][l])
+    return p
+
+
+def stand(l):
+    """看台：九排座椅，钢架顶棚。正面朝 -Z"""
+    p = Part()
+    c, s, d = M([.42, .41, .39], 0, .85), M(*STEEL), M(*DARK)
+    seat = [M(q, 0, .5) for q in ([.6, .09, .05], [.62, .6, .56], [.05, .2, .33])]
+    W, rows = 26.0, 9
+    for i in range(rows):
+        z, y = -4 + i * .85, .9 + i * .46
+        rbox(p, W, y, .86, c, (0, y / 2, z), r=0)
+        if l < 2:
+            for j in range(47):
+                x = (j - 23) * .55
+                if abs(x) < .8 or abs(abs(x) - 8.4) < .55:
+                    continue
+                k = seat[(abs(j - 23) // 6 + i // 3) % 3]
+                rbox(p, .46, .05, .4, k, (x, y + .4, z - .02), r=0)
+                rbox(p, .46, .4, .05, k, (x, y + .62, z + .2), (-.16, 0, 0), r=0)
+        else:
+            rbox(p, W - 1, .4, .3, seat[(i // 3) % 3], (0, y + .45, z + .1), r=0)
+    y = .9 + (rows - 1) * .46
+    rbox(p, W, y + 1.2, .2, c, (0, (y + 1.2) / 2, 3.35), r=0)
+    for x in np.linspace(-12.6, 12.6, 5):
+        tube(p, [(x, 0, 3.6), (x, 8.3, 3.6)], .14, s, [10, 6, 4][l])
+        tube(p, [(x, 8.2, 3.6), (x, 9.0, -4.6)], .1, s, [8, 5, 4][l])
+        if l < 2:
+            tube(p, [(x, 6.2, 3.6), (x, 8.55, -.2)], .06, s, 5)
+    rbox(p, W + 1.4, .12, 9.6, M([.55, .56, .56], .4, .5), (0, 8.95, -.6), (.096, 0, 0), r=.02 if l == 0 else 0)
+    rbox(p, W + 1.4, .7, .12, seat[0], (0, 9.35, -5.4), r=.02 if l == 0 else 0)
+    for z, y0 in ((-4.5, 0), ):
+        for q in (.45, .95):
+            tube(p, [(-W / 2, y0 + .9 + q * .9, z), (W / 2, y0 + .9 + q * .9, z)], .025, s, [6, 4, 3][l])
+        for x in np.linspace(-W / 2, W / 2, [14, 8, 3][l]):
+            tube(p, [(x, y0 + .4, z), (x, y0 + 1.75, z)], .025, s, [6, 4, 3][l])
+    return p
+
+
+def gantry(l):
+    """起跑线门架，跨度 17 米"""
+    p = Part()
+    s, d, w, r = M([.5, .5, .5], .7, .4), M(*DARK), M([.78, .77, .74], 0, .5), M([.6, .06, .04], 0, .45)
+    n = [8, 5, 4][l]
+    for x in (-8.7, 8.7):
+        for a in (-.35, .35):
+            for b in (-.35, .35):
+                tube(p, [(x + a, 0, b), (x + a, 7.3, b)], .06, s, n)
+        rbox(p, 1.3, .35, 1.3, M([.4, .39, .37], 0, .9), (x, .17, 0), r=.03 if l == 0 else 0)
+        if l < 2:
+            for i in range(9):
+                y, q = .5 + i * .75, 1 if i % 2 else -1
+                for b in (-.35, .35):
+                    tube(p, [(x - .35 * q, y, b), (x + .35 * q, y + .75, b)], .03, s, 5)
+                    tube(p, [(x + b, y, -.35 * q), (x + b, y + .75, .35 * q)], .03, s, 5)
+    for y in (6.1, 7.3):
+        for b in (-.35, .35):
+            tube(p, [(-9, y, b), (9, y, b)], .06, s, n)
+    if l < 2:
+        for i in range(24):
+            x, q = -9 + i * .75, 1 if i % 2 else -1
+            for b in (-.35, .35):
+                tube(p, [(x, 6.7 - .6 * q, b), (x + .75, 6.7 + .6 * q, b)], .028, s, 5)
+    rbox(p, 13, 1.5, .16, d, (0, 6.7, -.5), r=.03 if l == 0 else 0)
+    c = .25 if l < 2 else .5
+    m = int(1.5 / c)
+    for side in (-1, 1):
+        for i in range(int(2.0 / c)):
+            for j in range(m):
+                rbox(p, c, c, .02, w if (i + j) % 2 else d, (side * (4.4 + i * c), 6.7 - .75 + (j + .5) * c, -.59), r=0)
+    lt = M([1, .06, .03], 0, .4, 5)
+    for i in range(5):
+        lathe(p, [(0, .05), (.17, .03), (.19, 0)], lt, (-1.6 + i * .8, 6.7, -.6), n=[18, 10, 6][l], axis='z')
+    for z in (-.42, .42) if l < 2 else ():
+        rbox(p, 17.4, .3, .05, r, (0, 7.55, z), r=0)
+    return p
+
+
+FN = {'lamp': lamp, 'lantern': lantern, 'bin': bin_, 'mailbox': mailbox, 'busstop': busstop, 'vending': vending, 'rail': rail, 'signal': signal, 'crate': crate, 'cactus': cactus, 'reed': reed, 'stand': stand, 'gantry': gantry}
 NAMES = list(FN)
 
 

@@ -1,0 +1,30 @@
+// 布娃娃：15 个质点用骨头长度连起来，会撞地、撞墙、从车头滚过去。只给镜头附近的人用。
+import { clamp } from './rng.js';
+
+// 站立时各点的位置：盆骨 胸 头 左肩肘手 右肩肘手 左胯膝踝 右胯膝踝。面朝 +Z，左手在 +X
+export const REST = [[0, 0.95, 0], [0, 1.38, 0], [0, 1.68, 0.01], [0.18, 1.39, -0.01], [0.235, 1.14, -0.02], [0.25, 0.88, 0.02], [-0.18, 1.39, -0.01], [-0.235, 1.14, -0.02], [-0.25, 0.88, 0.02], [0.092, 0.92, 0], [0.1, 0.5, 0.01], [0.1, 0.085, -0.02], [-0.092, 0.92, 0], [-0.1, 0.5, 0.01], [-0.1, 0.085, -0.02]];
+const RAD = [0.13, 0.15, 0.12, 0.09, 0.06, 0.05, 0.09, 0.06, 0.05, 0.1, 0.07, 0.06, 0.1, 0.07, 0.06], N = 15, W = [0.5, 0.5, 1, 1, 1.4, 1.8, 1, 1.4, 1.8, 0.8, 1.2, 1.6, 0.8, 1.2, 1.6]; // 半径；越轻的部位越容易被带动
+const len = (a, b) => Math.hypot(REST[a][0] - REST[b][0], REST[a][1] - REST[b][1], REST[a][2] - REST[b][2]);
+const RIGID = [[0, 1], [1, 2], [3, 6], [1, 3], [1, 6], [0, 3], [0, 6], [2, 3], [2, 6], [0, 9], [0, 12], [9, 12], [1, 9], [1, 12], [3, 4], [4, 5], [6, 7], [7, 8], [9, 10], [10, 11], [12, 13], [13, 14]].map(([a, b]) => [a, b, len(a, b)]);
+const LIMIT = [[9, 11, 0.42], [12, 14, 0.42], [3, 5, 0.24], [6, 8, 0.24], [10, 1, 0.5], [13, 1, 0.5], [2, 0, 0.6], [10, 13, 0.13], [11, 14, 0.13], [5, 0, 0.2], [8, 0, 0.2]]; // 关节不能折到这个距离以内
+export class Ragdoll {
+  constructor(a, k) { // a 是角色；k 是冲击：{vx, vy, vz, h 受力高度, car}
+    const c = Math.cos(a.yaw), s = Math.sin(a.yaw), S = this.S = a.h || 1, R = () => Math.sin((a.id + 1) * 91.7 + (this.q = (this.q || 0) + 1) * 12.9898) * 0.5; this.p = new Float64Array(N * 3); this.o = new Float64Array(N * 3); this.t = 0; this.still = 0; this.acc = 0; const h = k.h ?? 1, dt = 1 / 60;
+    for (let i = 0; i < N; i++) { const [x, y, z] = REST[i], sw = i === 11 || i === 10 ? Math.sin(a.phase) * 0.2 * a.move : i === 14 || i === 13 ? -Math.sin(a.phase) * 0.2 * a.move : 0, X = x, Z = z + sw, w = k.car ? clamp(1.25 - Math.abs(y - h) * 0.75, 0.25, 1.1) : 0.75 + 0.5 * Math.exp(-((y - h) ** 2) * 6), j = i * 3; this.p[j] = a.x + (X * c + Z * s) * S; this.p[j + 1] = a.y + y * S; this.p[j + 2] = a.z + (-X * s + Z * c) * S; this.o[j] = this.p[j] - (k.vx * w + R() * 0.8) * dt; this.o[j + 1] = this.p[j + 1] - (k.vy * (0.6 + 0.5 * y) + R() * 0.6) * dt; this.o[j + 2] = this.p[j + 2] - (k.vz * w + R() * 0.8) * dt; }
+  }
+  step(dt, g, water, cars) { this.t += dt; if (this.still > 1.2 && !cars.some((v) => v.speed > 1 && Math.hypot(v.x - this.p[0], v.z - this.p[2]) < v.r + 1.5)) return; this.acc = Math.min(0.05, this.acc + dt); while (this.acc >= 1 / 60) { this.acc -= 1 / 60; this.sub(1 / 60, g, water, cars); } }
+  sub(dt, g, water, cars) {
+    const p = this.p, o = this.o, S = this.S; let e = 0; for (let i = 0; i < N; i++) { const j = i * 3, wl = water(p[j], p[j + 2], p[j + 1]), wet = p[j + 1] < wl && g.terrain(p[j], p[j + 2]) < wl - 0.3, d = wet ? 0.9 : 0.996; for (let k = 0; k < 3; k++) { const v = clamp((p[j + k] - o[j + k]) * d, -0.6, 0.6); o[j + k] = p[j + k]; p[j + k] += v; if (i < 3) e += v * v; } p[j + 1] += (wet ? 3 * Math.min(1, (wl - p[j + 1]) * 3) - (i < 3 ? 0 : 1.5) : -11.5) * dt * dt; }
+    for (let it = 0; it < 9; it++) { for (const [a, b, l] of RIGID) this.pull(a, b, l * S, 0); for (const [a, b, l] of LIMIT) this.pull(a, b, l * S, 1); }
+    for (let i = 0; i < N; i++) { // 地面：弹一点、磨很多
+      const j = i * 3, h = g.height(p[j], p[j + 2], p[j + 1] + 0.7) + RAD[i] * S; if (p[j + 1] < h) { p[j + 1] = h; const f = 0.5; o[j] += (p[j] - o[j]) * f; o[j + 2] += (p[j + 2] - o[j + 2]) * f; const vy = p[j + 1] - o[j + 1]; o[j + 1] = p[j + 1] + (vy < 0 ? vy * 0.15 : Math.min(vy, 0.02)); }
+      for (const v of cars) { const c = v.c; if (!c.wb) continue; const dx = p[j] - v.x, dz = p[j + 2] - v.z; if (dx * dx + dz * dz > (v.r + 0.3) ** 2) continue; const fx = v.fx, fz = v.fz, u = dx * fx + dz * fz, l = dx * fz - dz * fx, r = RAD[i], y0 = v.y - 0.05, top = v.y - 0.1 + (u < v.hl * 0.42 && u > -v.hl * (c.cls === 'suv' || c.cls === 'van' || c.cls === 'bus' ? 1 : 0.55) ? c.H : c.H * 0.64) + r, pu = v.hl + r - Math.abs(u), pl = v.hw + r - Math.abs(l), pt = top - p[j + 1]; if (pu <= 0 || pl <= 0 || pt <= 0 || p[j + 1] < y0) continue; const m = Math.min(pu, pl, pt); let nx = 0, ny = 0, nz = 0; if (m === pt) ny = 1; else if (m === pu) { nx = fx * Math.sign(u); nz = fz * Math.sign(u); } else { nx = fz * Math.sign(l); nz = -fx * Math.sign(l); } p[j] += nx * m; p[j + 1] += ny * m; p[j + 2] += nz * m; const k = ny ? 0.25 : 0.6; o[j] += (p[j] - v.vx * dt - o[j]) * k; o[j + 2] += (p[j + 2] - v.vz * dt - o[j + 2]) * k; this.still = 0; }
+    }
+    for (const i of [0, 1, 2, 11, 14]) { const j = i * 3, q = this.tmp ||= {}; q.x = p[j]; q.z = p[j + 2]; const x = q.x, z = q.z; if (g.pushCircle(q, RAD[i], p[j + 1] - 0.1, p[j + 1] + 0.15)) { p[j] = q.x; p[j + 2] = q.z; const nx = q.x - x, nz = q.z - z, l = Math.hypot(nx, nz); if (l > 1e-5) { const vx = p[j] - o[j], vz = p[j + 2] - o[j + 2], n = (vx * nx + vz * nz) / l; if (n < 0) { this.slam = Math.max(this.slam || 0, -n / dt); } o[j] = p[j] - vx * 0.3; o[j + 2] = p[j + 2] - vz * 0.3; } } }
+    this.v = Math.sqrt(e / 3) / dt; this.still = this.v < 0.35 ? this.still + dt : 0; if (!Number.isFinite(p[0] + p[1] + p[2])) this.bad = true;
+  }
+  pull(a, b, l, only) { const p = this.p, i = a * 3, j = b * 3, dx = p[j] - p[i], dy = p[j + 1] - p[i + 1], dz = p[j + 2] - p[i + 2], d = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-4; if (only && d >= l) return; const wa = W[a], wb = W[b], k = (d - l) / d / (wa + wb) * (only ? 0.6 : 1); p[i] += dx * k * wa; p[i + 1] += dy * k * wa; p[i + 2] += dz * k * wa; p[j] -= dx * k * wb; p[j + 1] -= dy * k * wb; p[j + 2] -= dz * k * wb; }
+  push(vx, vy, vz, h = 1) { const o = this.o; for (let i = 0; i < N; i++) { const w = i < 3 ? 1 : 0.6; o[i * 3] -= vx * w / 60; o[i * 3 + 1] -= vy * w / 60; o[i * 3 + 2] -= vz * w / 60; } this.still = 0; }
+  // 起身时从哪个方向爬起来：脸朝下还是朝上，头朝哪边
+  lie() { const p = this.p, hx = p[6] - p[0], hz = p[8] - p[2], sx = p[9] - p[18], sy = p[10] - p[19], sz = p[11] - p[20], ux = p[3] - p[0], uy = p[4] - p[1], uz = p[5] - p[2], ny = sz * ux - sx * uz, back = ny > 0; return { back, yaw: back ? Math.atan2(-hx, -hz) : Math.atan2(hx, hz) }; }
+}

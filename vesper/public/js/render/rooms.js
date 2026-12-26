@@ -1,0 +1,41 @@
+// 室内：橱窗玻璃、会自己打开的门，以及把附近房间的灯光告诉所有材质。墙和地板在 build.js，家具在 props.js。
+import * as THREE from 'three';
+import { lit, G } from './gfx.js';
+import { Shape } from './shape.js';
+import { propMat } from './props.js';
+import { FURN, STYLES, inside } from '../sim/rooms.js';
+
+export const ROOM_MODELS = FURN.map((k) => 'i_' + k);
+const M = new THREE.Matrix4(), T = new THREE.Matrix4(), R = new THREE.Matrix4(), ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
+export class Rooms {
+  constructor(gfx, w) {
+    this.w = w; this.g = gfx; this.near = []; this.at = null; let n = 0; for (const q of w.rooms) { q.p0 = n; n += q.panes.length; } const unit = () => new THREE.PlaneGeometry(1, 1).translate(0.5, 0.5, 0);
+    // 玻璃几乎全透明，只留反射；斜着看更亮
+    const glass = lit({ roughness: 0.04, metalness: 0, transparent: true, depthWrite: false, side: THREE.DoubleSide }, { fc: 'diffuseColor = vec4( 0., 0., 0., .07 ); { vec2 q = vWPos.xz * .5 + vWPos.y * .3; diffuseColor.a += .06 * texture2D( uNoise, q * .2 ).r; }', fo: 'float fz = pow( 1. - saturate( abs( dot( normal, geometryViewDir ) ) ), 4. ); diffuseColor.a = mix( diffuseColor.a, .85, fz * .7 ); reflectedLight.indirectSpecular *= gl_FrontFacing ? 1. : .15;' }); glass.blendSrc = THREE.OneFactor; glass.defines = { ...glass.defines, CLEARGL: '' };
+    const mk = (geo, mat, c) => { const m = new THREE.InstancedMesh(geo, mat, c); m.frustumCulled = false; m.renderOrder = -1; m.count = c; gfx.scene.add(m); return m; };
+    // 每块玻璃和窗框的位置先算好，附近的才拿出来画
+    this.PM = new Float32Array(n * 16); this.BM = new Float32Array(n * 64); this.panes = mk(unit(), glass, 420); this.panes.count = 0; for (const q of w.rooms) q.panes.forEach((p, i) => this.setPane(q, i, p));
+    { const s = new Shape(); s.set([1, 1, 1], 0.2, 0.45, 0, 21).xf(0.5, 0.5, 0).box(1, 1, 1); const g = s.done(); g.setAttribute('aS', new THREE.InstancedBufferAttribute(new Float32Array(420 * 16).fill(1), 4)); this.bars = mk(g, propMat(), 1680); this.bars.count = 0; this.bars.renderOrder = 0; this.bars.castShadow = this.bars.receiveShadow = true; }
+    const leaf = (solid) => { const s = new Shape(), W = 0.78, H = 2.32; s.set(solid ? [0.03, 0.02, 0.035] : [0.035, 0.035, 0.037], 0.4, 0.4); if (solid) s.xf(W / 2, H / 2, 0).box(W, H, 0.06); else { s.xf(0.035, H / 2, 0).box(0.07, H, 0.05).xf(W - 0.035, H / 2, 0).box(0.07, H, 0.05).xf(W / 2, 0.09, 0).box(W, 0.18, 0.05).xf(W / 2, H - 0.05, 0).box(W, 0.1, 0.05); } s.set([0.6, 0.6, 0.6], 0.9, 0.25); for (const z of [-0.07, 0.07]) { s.xf(W - 0.13, 1.1, z).box(0.025, 0.6, 0.025); for (const y of [0.85, 1.35]) s.xf(W - 0.13, y, z / 2).box(0.02, 0.02, 0.07); } const g = s.done(); g.setAttribute('aS', new THREE.InstancedBufferAttribute(new Float32Array(16 * 4).fill(1), 4)); return g; };
+    const pm = propMat(); this.leaf = mk(leaf(false), pm, 16); this.slab = mk(leaf(true), pm, 16); this.leafG = mk(unit(), glass, 16); { /* 住宅的木门：四块嵌板 */ const s = new Shape(), W = 1.03, H = 2.12; s.set([1, 1, 1], 0, 0.5, 0, 21).xf(W / 2, H / 2, 0).box(W, H, 0.045); s.set([0.72, 0.72, 0.72], 0, 0.55, 0, 21); for (const z of [-0.026, 0.026]) for (const [x, y, w, h] of [[0.28, 0.5, 0.34, 0.66], [0.75, 0.5, 0.34, 0.66], [0.28, 1.4, 0.34, 0.92], [0.75, 1.4, 0.34, 0.92]]) s.xf(x, y, z).box(w, h, 0.012); s.set([0.6, 0.42, 0.16], 0.9, 0.3); for (const z of [-0.06, 0.06]) s.xf(W - 0.09, 1.0, z).ball(0.032, 10, 8); const g = s.done(); g.setAttribute('aS', new THREE.InstancedBufferAttribute(new Float32Array(16 * 4).fill(1), 4)); this.wood = mk(g, pm, 16); }
+    for (const m of [this.leaf, this.slab, this.wood]) { m.renderOrder = 0; m.castShadow = m.receiveShadow = true; }
+  }
+  setPane(q, i, p) { // 换了玻璃的状态就重算这一块
+    const b = this.w.buildings[q.bid], k = q.p0 + i, base = () => M.makeRotationY(q.rot).setPosition(b.x, b.y, b.z), h = p.y1 || q.hole[2], y0 = p.win ? p.y0 : p.side ? q.y - b.y + 0.12 : 0.45, sx = p.x1 - p.x0; if (p.gone) M.copy(ZERO); else { base(); M.multiply(T.makeTranslation(p.x0, y0, q.zb - 0.135)).multiply(R.makeScale(sx, h - y0, 1)); } M.toArray(this.PM, k * 16); this.dirty = true;
+    const F = (j, x, y, w, hh, d, z) => { if (p.side || p.gone && !p.win) M.copy(ZERO); else { base(); M.multiply(T.makeTranslation(x, y, q.zb + z)).multiply(R.makeScale(w, hh, d)); } M.toArray(this.BM, (k * 4 + j) * 16); };
+    if (p.win) { const t = 0.05, m = p.gone ? 0 : 0.035; F(0, p.x0, y0 + 0.03, sx, t, 0.06, -0.135); F(1, p.x0, h - t - 0.045, sx, t, 0.06, -0.135); F(2, p.x0 + sx / 2 - m / 2, y0, m, h - y0, 0.045, -0.135); F(3, p.x0, y0 + (h - y0) * 0.56, sx, m, 0.045, -0.135); return; }
+    F(0, p.x0 + sx / 3 - 0.025, 0.45, 0.05, h - 0.45, 0.07, -0.135); F(1, p.x0 + sx * 2 / 3 - 0.025, 0.45, 0.05, h - 0.45, 0.07, -0.135); F(2, p.x0, 2.32, sx, 0.05, 0.07, -0.135); F(3, p.x0, 0, sx, 0.45, 0.18, -0.125);
+  }
+  show(L) { // 把附近房间的玻璃和窗框排到最前面
+    let n = 0; const P = this.panes.instanceMatrix, B = this.bars.instanceMatrix, C = this.bars.geometry.attributes.aS; for (const [, q] of L) for (let i = 0; i < q.panes.length && n < 420; i++, n++) { const k = q.p0 + i; P.array.set(this.PM.subarray(k * 16, k * 16 + 16), n * 16); B.array.set(this.BM.subarray(k * 64, k * 64 + 64), n * 64); const c = q.t === 'house' ? 0.62 : 0.034; for (let j = 0; j < 4; j++) C.array.set([1, c, c, c], (n * 4 + j) * 4); }
+    this.panes.count = n; this.bars.count = n * 4; this.panes.visible = this.bars.visible = n > 0; if (!n) return; for (const [a, k] of [[P, 16], [B, 64], [C, 16]]) { a.clearUpdateRanges(); a.addUpdateRange(0, n * k); a.needsUpdate = true; }
+  }
+  update(dt, cam, people) {
+    const L = this.near; if ((this.t = (this.t || 0) - dt) <= 0) { this.t = 0.4; L.length = 0; for (const q of this.w.rooms) { const d = Math.hypot(q.x - cam.x, q.z - cam.z); if (d < (q.t === 'house' ? 52 : 90)) L.push([d, q]); } L.sort((a, b) => a[0] - b[0]); const key = L.map((l) => l[1].id).join(); if (key !== this.key || this.dirty) { this.key = key; this.dirty = false; this.show(L); } }
+    const n = Math.min(4, L.length); G.uRmN.value = n; this.at = null; for (let i = 0; i < n; i++) { const q = L[i][1], l = STYLES[q.t].light; const want = q.lamp ?? 1; q.lit = (q.lit ?? want) + (want - (q.lit ?? want)) * Math.min(1, dt * 5); const k = q.lit; if (q.t === 'club') { const t = G.uTime.value * 2.1; G.uRmC.value[i].set(0.5 + 0.4 * Math.sin(t), 0.16 + 0.12 * Math.sin(t * 0.7 + 1), 0.7 + 0.4 * Math.sin(t * 1.3 + 2), 1); } else G.uRmC.value[i].set(l[0] * k, l[1] * k, l[2] * k, 1); G.uRmA.value[i].set(q.x, q.z, q.c, q.s); G.uRmB.value[i].set(q.hw + 0.02, q.hd + 0.16, q.y, q.y1); if (cam.y > q.y - 0.2 && cam.y < q.y1 + 0.2 && inside(q, cam.x, cam.z, 0.1)) this.at = q; }
+    // 门：有人靠近就推开，朝离开人的方向
+    let a = 0, b = 0, h = 0; for (let i = 0; i < Math.min(12, L.length); i++) { const q = L[i][1], bl = this.w.buildings[q.bid]; let want = 0; if (L[i][0] < 60 && !q.locked) for (const p of people) { if (p.car) continue; const dx = p.x - q.door.x, dz = p.z - q.door.z; if (dx * dx + dz * dz < 3.2 && Math.abs(p.y - q.y) < 1.5) { want = 1; if (!(q.open > 0.05)) q.way = dx * q.s + dz * q.c > 0 ? -1 : 1; } } q.open = (q.open || 0) + (want - (q.open || 0)) * Math.min(1, dt * (want ? 7 : 2.6)); const solid = q.t === 'club', m = solid ? this.slab : this.leaf; if (q.t === 'house') { M.makeRotationY(q.rot).setPosition(bl.x, bl.y, bl.z); M.multiply(T.makeTranslation(-0.515, q.y - bl.y + 0.01, q.zb - 0.135)).multiply(R.makeRotationY(-q.open * 1.45 * (q.way || 1))); this.wood.setMatrixAt(h, M); this.wood.geometry.attributes.aS.setXYZW(h++, 1, ...q.leaf); continue; }
+      for (const s of [-1, 1]) { M.makeRotationY(q.rot).setPosition(bl.x, bl.y, bl.z); M.multiply(T.makeTranslation(q.dx + s * 0.785, q.y - bl.y + 0.01, q.zb - 0.135)).multiply(R.makeRotationY((s > 0 ? Math.PI : 0) + s * q.open * 1.4 * (q.way || 1))); if (solid) this.slab.setMatrixAt(b++, M); else { this.leaf.setMatrixAt(a, M); this.leafG.setMatrixAt(a++, M.multiply(T.makeTranslation(0.07, 0.18, 0)).multiply(R.makeScale(0.64, 2.04, 1))); } } }
+    this.leaf.count = this.leafG.count = a; this.slab.count = b; this.wood.count = h; this.wood.geometry.attributes.aS.needsUpdate = true; for (const m of [this.leaf, this.leafG, this.slab, this.wood]) { m.visible = m.count > 0; m.instanceMatrix.needsUpdate = true; }
+  }
+}

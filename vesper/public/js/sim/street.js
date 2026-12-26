@@ -4,6 +4,7 @@ import { makeVehicle } from './vehicle.js';
 import { CARS } from './cars.js';
 import { makeLook } from '../render/looks.js';
 import { angDiff, clamp } from './rng.js';
+import { IX } from './isle.js';
 
 // 每个街区要凑够钱才能把灯笼重新挂起来；亮灯以后店铺开门，每天分一份灯油钱
 export const DISTRICTS = [
@@ -12,10 +13,12 @@ export const DISTRICTS = [
   { id: 'port', name: '盐港', x: 1180, z: 800, r: 420, cost: 6000, pay: 760, say: '“夜班收工，总算看得见回家的路了。”' },
   { id: 'hill', name: '枫丘', x: 960, z: -520, r: 460, cost: 9000, pay: 1100, say: '“孩子们在数灯笼，数到一半睡着了。”' },
   { id: 'tower', name: '云塔区', x: 90, z: 440, r: 420, cost: 15000, pay: 1900, say: '“整栋楼的人都下来看灯了。”' },
+  { id: 'dew', name: '露湾镇', x: IX - 1130, z: 20, r: 400, cost: 12000, pay: 1500, say: '“对岸的灯，原来真的能传过来。”' },
+  { id: 'dawn', name: '日升城', x: IX + 1010, z: 420, r: 460, cost: 24000, pay: 3000, say: '“天亮之前，这是全岛最亮的地方。”' },
 ];
 export const TUNE = [['eng', '引擎', [900, 2200, 4800]], ['grip', '轮胎和悬挂', [700, 1800, 3900]], ['tough', '加固车身', [600, 1500, 3200]]];
 export const WANTED = [['hauler', 1800], ['cube', 1600], ['rhino', 2400], ['adagio', 1500], ['swallow', 4200], ['comet', 9000]];
-const TRAPS = [[-1180, -640], [1000, -900], [300, -1180], [-1380, 60], [760, 420], [120, 900], [-330, 120], [1240, 300]], DRIFTS = [[-230, -960], [160, -320], [-860, 200], [1000, -480]];
+const TRAPS = [[-1180, -640], [1000, -900], [300, -1180], [-1380, 60], [760, 420], [120, 900], [-330, 120], [1240, 300], [2700, -500], [IX + 1540, 580], [IX - 1290, 860], [IX - 100, -60], [IX + 1390, -700]], DRIFTS = [[-230, -960], [160, -320], [-860, 200], [1000, -480], [IX - 300, -640], [IX - 1090, 60], [IX + 1000, -460]];
 export class Street {
   constructor(game) {
     const G = this.G = game; this.ev = null; this.wait = 70; this.lit = new Set(); this.kitty = 0; this.day = null; this.tune = {}; this.ride = null; this.sold = new Set(); this.stars = {}; this.last = null; this.zone = null;

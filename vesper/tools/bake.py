@@ -78,6 +78,26 @@ try:
 except ImportError:
     pass
 
+try:
+    import furn
+    JOBS['furn'] = (furn.bake, furn.NAMES)
+except ImportError:
+    pass
+
+try:
+    import scan
+    JOBS['scan'] = (scan.job, scan.NAMES)
+except ImportError:
+    pass
+
+try:
+    import ride
+    JOBS['ride'] = (ride.bake, ride.NAMES)
+    import life
+    JOBS['life'] = (life.bake, life.NAMES)
+except ImportError:
+    pass
+
 if __name__ == '__main__':
     a = sys.argv[1:]
     if a and a[0] == '-1':
