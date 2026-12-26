@@ -16,7 +16,7 @@ export function createView(canvas) {
   renderer.toneMapping = THREE.CustomToneMapping; const glow = makeGlow(renderer);
   const api = {}; let stage = null, W = 1, H = 1, scale = 1, cap = 1, fine = false, lean = false; // fine：精致档；lean：显卡吃紧，已自动退回流畅档，直到玩家重新选择
   const base = () => Math.min(devicePixelRatio || 1, 2, Math.sqrt(6.5e6 / Math.max(1, W * H)));
-  function resize() { W = innerWidth; H = innerHeight; renderer.setPixelRatio(base() * scale); renderer.setSize(W, H, false); }
+  function resize() { W = Math.max(16, innerWidth); H = Math.max(16, innerHeight); renderer.setPixelRatio(base() * scale); renderer.setSize(W, H, false); }
   addEventListener('resize', resize); resize();
 
   // 帧率监测：掉帧就降一点分辨率，稳定后再小心地升回来
@@ -53,19 +53,22 @@ export function createView(canvas) {
   function apply() { if (!stage) return; stage.cars.forEach((c) => c.cast(rich())); stage.world.cast(rich()); stale = true; }
   // 影子单独更新一次：此时所有东西都可见，不受各分屏“远处不画”的影响。镜头朝天，除影子外几乎不画别的
   let stale = false; const up = new THREE.PerspectiveCamera(1, 1, 0.1, 1); up.position.y = 900; up.lookAt(0, 2000, 1);
-  function castShadows() { stale = false; stage.world.focus(null); for (const c of stage.cars) { c.group.visible = true; c.detail(0); } renderer.setRenderTarget(null); renderer.shadowMap.needsUpdate = true; renderer.setViewport(0, 0, 1, 1); renderer.setScissor(0, 0, 1, 1); renderer.render(stage.scene, up); }
+  function castShadows() { stale = false; stage.world.focus(null); for (const c of stage.cars) { c.group.visible = true; c.detail(5000); } renderer.setRenderTarget(null); renderer.shadowMap.needsUpdate = true; renderer.setViewport(0, 0, 1, 1); renderer.setScissor(0, 0, 1, 1); renderer.render(stage.scene, up); }
   function quality(v) { fine = v; lean = false; apply(); }
   function unload() { if (!stage) return; stage.scene.traverse((o) => { if (o.isPoints || o.isMesh) { o.geometry?.dispose(); } }); stage.world.dispose(); stage.air.dispose(); stage.unbake(); stage.cars.forEach((c) => c.dispose()); stage = null; renderer.renderLists.dispose(); }
 
   const at = {}, look = new THREE.Vector3();
   function chase(id, c, p, dt, aspect) {
-    let k = stage.cams.get(id); if (!k) { k = { cam: new THREE.PerspectiveCamera(65, 1, 0.3, 1000), yaw: p.yaw, y: p.y, dist: 7.4, fov: 64, shake: 0, side: 0 }; stage.cams.set(id, k); }
+    let k = stage.cams.get(id); if (!k) { k = { cam: new THREE.PerspectiveCamera(65, 1, 0.3, 1000), yaw: p.yaw, y: p.y, dist: 7.4, fov: 64, shake: 0, lead: 0, side: 0, push: 0, vf: 0 }; stage.cams.set(id, k); }
     // 镜头跟随介于车头朝向和行进方向之间，漂移时能看到车身侧滑
     const vyaw = c.vf > 6 ? Math.atan2(c.vx, c.vz) : p.yaw, target = p.yaw + ang(vyaw - p.yaw) * (c.drift ? 0.55 : 0.25);
     k.yaw += ang(target - k.yaw) * damp(c.spin > 0 ? 2.5 : 7.5, dt); k.y += (p.y - k.y) * damp(c.air ? 7 : 14, dt);
-    const sp = Math.min(1.35, Math.abs(c.vf) / 42), narrow = aspect < 1.05 ? 1 : 0; k.dist += (6.6 + sp * 1.3 + (c.boost > 0 ? 0.9 : 0) + narrow * 0.6 - k.dist) * damp(4, dt); k.fov += (60 + sp * 11 + (c.boost > 0 ? 9 : 0) + narrow * 6 - k.fov) * damp(5, dt); k.shake *= Math.exp(-6 * dt);
-    const fx = Math.sin(k.yaw), fz = Math.cos(k.yaw), sx = (Math.random() - 0.5) * k.shake, sy = (Math.random() - 0.5) * k.shake;
-    k.cam.position.set(p.x - fx * k.dist + sx, k.y + 3.15 + sy, p.z - fz * k.dist + sx); k.cam.lookAt(look.set(p.x + fx * 7, k.y + 1.15, p.z + fz * 7)); k.cam.fov = k.fov; k.cam.aspect = aspect; k.cam.updateProjectionMatrix(); return k.cam;
+    const T = stage.track; T.at(c.s + 9 + Math.max(0, c.vf) * 0.4, at); const ahead = c.vf > 8 && c.spin <= 0 ? Math.max(-0.5, Math.min(0.5, ang(Math.atan2(at.tx, at.tz) - p.yaw))) : 0; k.lead += (ahead * 0.2 - k.lead) * damp(3.2, dt); // 提前往弯心看
+    k.side += (c.drift * 0.7 - k.side) * damp(4, dt); const acc = dt > 0 ? Math.max(-45, Math.min(45, (c.vf - k.vf) / dt)) : 0; k.vf = c.vf; k.push += (acc * 0.016 - k.push) * damp(6, dt); // 漂移时让出弯内视野；加速往后仰，刹车往前冲
+    if (dt > 0 && !c.air && c.vf > 12 && (c.kerb || c.road === 'off')) k.shake = Math.max(k.shake, c.kerb ? 0.07 : 0.11);
+    const sp = Math.min(1.35, Math.abs(c.vf) / 42), narrow = aspect < 1.05 ? 1 : 0; k.dist += (6.6 + sp * 1.3 + (c.boost > 0 ? 0.9 : 0) + narrow * 0.6 + k.push - k.dist) * damp(4, dt); k.fov += (59 + sp * sp * 13 + (c.boost > 0 ? 10 : 0) + c.tow * 4 + narrow * 6 - k.fov) * damp(5, dt); k.shake *= Math.exp(-6 * dt);
+    const fx = Math.sin(k.yaw), fz = Math.cos(k.yaw), lx = Math.sin(k.yaw + k.lead), lz = Math.cos(k.yaw + k.lead), sx = (Math.random() - 0.5) * k.shake, sy = (Math.random() - 0.5) * k.shake;
+    k.cam.position.set(p.x - fx * k.dist + sx + fz * k.side, k.y + 3.05 + sy, p.z - fz * k.dist + sx - fx * k.side); k.cam.lookAt(look.set(p.x + lx * 7, k.y + 1.2, p.z + lz * 7)); k.cam.fov = k.fov; k.cam.aspect = aspect; k.cam.updateProjectionMatrix(); return k.cam;
   }
   const free = new THREE.PerspectiveCamera(50, 1, 0.5, 1400);
   function orbit(t, u) { // 开场航拍与大厅背景：沿赛道飞行
@@ -88,7 +91,7 @@ export function createView(canvas) {
       const x0 = Math.round((i % cols) * cw), x1 = Math.round((i % cols + 1) * cw), r = Math.floor(i / cols), y0 = Math.round(H - (r + 1) * ch), y1 = Math.round(H - r * ch), w = x1 - x0, h = y1 - y0; let cam, own = -1;
       if (mode === 'race') { own = views[i]; cam = chase(own, race.cars[own], poses[own], dt, w / h); } else { cam = api.eye ? (free.position.set(...api.eye.slice(0, 3)), free.lookAt(look.set(...api.eye.slice(3))), free) : mode === 'fly' ? orbit(t, fly) : tv(t, poses[focus]); cam.aspect = w / h; cam.updateProjectionMatrix(); }
       for (let j = 0; j < cars.length; j++) { const q = poses[j], d = (q.x - cam.position.x) ** 2 + (q.y + 1.5 - cam.position.y) ** 2 + (q.z - cam.position.z) ** 2, k = Math.min(1, Math.sqrt(d) / 17); cars[j].label.visible = mode === 'race' && j !== own && d > 110; cars[j].label.scale.set(4.4 * k, 1.1 * k, 1); if (cars[j].label.visible) cars[j].label.updateMatrixWorld(); cars[j].group.visible = mode !== 'race' || j === own || d > 20; cars[j].detail(d); } // 贴着镜头的后车不挡视线
-      world.focus(cam); if (night) glow.view(scene, cam, x0, y0, w, h); else { renderer.setViewport(x0, y0, w, h); renderer.setScissor(x0, y0, w, h); renderer.render(scene, cam); }
+      fx.rush(own < 0 ? null : race.cars[own]); world.focus(cam); if (night) glow.view(scene, cam, x0, y0, w, h); else { renderer.setViewport(x0, y0, w, h); renderer.setScissor(x0, y0, w, h); renderer.render(scene, cam); }
     }
     if (night) glow.render(cols, rows, api.bloom ?? world.theme.glow, world.theme.floor || 0.78);
     gpuEnd(query); stats.calls = renderer.info.render.calls; stats.cpu += (performance.now() - t0 - stats.cpu) * 0.05;

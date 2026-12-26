@@ -1,4 +1,6 @@
 // 把控制点变成等距采样的闭合赛道。坐标约定：前进 (sin yaw, cos yaw)，右侧 = (-fz, fx)，d > 0 在右边。
+export const TOP = 42; // 平路极速（米/秒）
+export const TURN = [2.25, 1.1]; // 转向速度：起步时每秒 2.25 弧度，极速时少 1.1
 export const SHOULDER = 4; // 路肩宽度，再往外就是护栏
 export const wrap = (v, L) => { v %= L; return v < 0 ? v + L : v; };
 export const gap = (a, b, L) => { let d = (a - b) % L; if (d > L / 2) d -= L; else if (d < -L / 2) d += L; return d; };
@@ -100,7 +102,25 @@ export function buildTrack(def) {
   T.ramps = list('ramps', ([u, d, hw, h = 1.5]) => ({ s: S(u), d: D(d), hw: hw * T.half, len: 9, h }));
   T.patches = list('patches', ([kind, u, len, d, hw]) => ({ kind, s: S(u), len, d: D(d), hw: hw * T.half }));
   T.hazards = list('hazards', (h, i) => ({ ...h, i, s: S(h.u), d: D(h.d || 0), amp: D(h.amp || 0), r: h.r || 1.6 }));
+  let line = null; Object.defineProperty(T, 'line', { get: () => (line ??= racingLine(T)) }); // 只有比赛才用得到，缩略图不算
   return T;
+}
+
+// 赛车线：在路宽内找曲率最小的走法（外-内-外），再推算每一点的最高过弯速度和刹车点
+function racingLine(T) {
+  const { N, x, z, tx, tz, step } = T, lim = T.half - 1.5, d = new Float64Array(N), k = new Float64Array(N), v = new Float64Array(N);
+  const px = (i) => x[i] - tz[i] * d[i], pz = (i) => z[i] + tx[i] * d[i];
+  let M = 0, id = []; // 由粗到细：先移动整条线，再修细节
+  for (const h of [16, 8, 4, 2]) {
+    M = Math.round(N / h); const next = Array.from({ length: M }, (_, i) => Math.round((i * N) / M) % N); id = next;
+    for (let n = 0; n < 500; n++) for (let i = 0; i < M; i++) { const a = id[(i + M - 2) % M], b = id[(i + M - 1) % M], q = id[i], c = id[(i + 1) % M], e = id[(i + 2) % M], gx = (4 * (px(b) + px(c)) - px(a) - px(e)) / 6 - px(q), gz = (4 * (pz(b) + pz(c)) - pz(a) - pz(e)) / 6 - pz(q); d[q] = Math.max(-lim, Math.min(lim, d[q] + gx * -tz[q] + gz * tx[q])); }
+    for (let i = 0; i < M; i++) { const a = id[i], b = i + 1 < M ? id[i + 1] : N, e = d[b % N]; for (let m = a + 1; m < b; m++) d[m] = d[a] + ((e - d[a]) * (m - a)) / (b - a); }
+  }
+  for (let n = 0; n < 6; n++) { const o = d.slice(); for (let i = 0; i < N; i++) d[i] = o[i] / 2 + (o[(i + 1) % N] + o[(i + N - 1) % N]) / 4; }
+  for (let i = 0; i < N; i++) { const a = (i + N - 3) % N, b = (i + 3) % N, ux = px(i) - px(a), uz = pz(i) - pz(a), wx = px(b) - px(i), wz = pz(b) - pz(i), lu = Math.hypot(ux, uz), lw = Math.hypot(wx, wz); k[i] = -(uz * wx - ux * wz) / (lu * lw) / ((lu + lw) / 2); v[i] = Math.min(TOP * 1.4, (TURN[0] * 0.94) / (Math.abs(k[i]) + TURN[1] / TOP)); }
+  for (let n = N * 2; n-- > 0;) { const i = n % N, j = (i + 1) % N; v[i] = Math.min(v[i], Math.sqrt(v[j] * v[j] + 2 * 26 * step)); }
+  const mix = (a, s) => { const f = wrap(s, T.length) / step, i = Math.floor(f) % N, t = f - Math.floor(f); return a[i] + (a[(i + 1) % N] - a[i]) * t; };
+  return { d, k, v, off: (s) => mix(d, s), bend: (s) => mix(k, s), pace: (s) => mix(v, s) };
 }
 
 // 障碍物的位置只由时间决定，画面和碰撞用同一个函数，永远对得上

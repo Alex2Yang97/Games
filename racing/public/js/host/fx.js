@@ -45,9 +45,11 @@ gl_FragColor=vec4(k,c.a*a);
     const slide = !c.air && c.vf > 9 && (c.drift || c.spin > 0 || Math.abs(c.slip) > 5 || (c.in.brake && c.vf > 14)), dust = { sand: '#d99a5c', off: null, ice: '#e6f7ff', water: '#c8f1ff' }[c.road];
     for (const s of [-1, 1]) { const wx = bx + rx * s, wz = bz + rz * s, key = c.i * 2 + (s > 0 ? 1 : 0);
       if (slide && c.road === 'road') { mark(key, wx, y + 0.1, wz, rx, rz); } else last.delete(key);
-      if (slide && Math.random() < dt * 45) { const lit = c.charge > 1.5 ? '#ff7ad0' : c.charge > 0.65 ? '#62d8ff' : null; if (lit) spawn(wx, y + 0.3, wz, R() * 6 - fx * 4, 2 + Math.random() * 3, R() * 6 - fz * 4, 0.32, 0.3, lit, 1, 0, 14); spawn(wx, y + 0.35, wz, R() * 2, 0.8, R() * 2, 0.6, 0.45, '#e9ebef', 0.3, 1.7); }
-      if (!c.air && c.vf > 7 && (dust !== undefined) && Math.random() < dt * 40) spawn(wx, y + 0.3, wz, R() * 3, 1.5 + Math.random() * 2, R() * 3, c.road === 'water' ? 0.45 : 0.9, 0.6, dust || world.theme.shoulder, 0.6, c.road === 'water' ? 0 : 1.8, c.road === 'water' ? 9 : 0); }
-    if (c.boost > 0 && Math.random() < dt * 80) spawn(x - fx * 2.4 + R(), y + 0.65, z - fz * 2.4 + R(), -fx * 6 + R() * 3, R() * 2, -fz * 6 + R() * 3, 0.36, 0.28, Math.random() < 0.5 ? '#ffd45a' : '#ff7d1f', 0.95, -0.9);
+      if (slide && Math.random() < dt * 45) { const lit = [null, '#62d8ff', '#ffb13d', '#ff5ad0'][c.tier]; if (lit) spawn(wx, y + 0.3, wz, R() * 6 - fx * 4, 2 + Math.random() * 3, R() * 6 - fz * 4, 0.2, 0.3, lit, 1, 0, 14); spawn(wx, y + 0.35, wz, R() * 2, 0.8, R() * 2, 0.6, 0.45, '#e9ebef', 0.3, 1.7); }
+      if (!c.air && c.vf > 7 && (dust !== undefined) && Math.random() < dt * 40) spawn(wx, y + 0.3, wz, R() * 3, 1.5 + Math.random() * 2, R() * 3, c.road === 'water' ? 0.45 : 0.9, 0.6, dust || world.theme.shoulder, 0.42, c.road === 'water' ? 0 : 1.8, c.road === 'water' ? 9 : 0); }
+    if (c.boost > 0) for (let n = dt * 170 + Math.random(); n > 1; n--) { const b = Math.random(), k = 0.86 + Math.random() * 0.1; spawn(x - fx * (2.4 + b * 1.1) + R() * 0.16, y + 0.58 + R() * 0.12, z - fz * (2.4 + b * 1.1) + R() * 0.16, c.vx * k + R() * 1.6, R() * 1.4, c.vz * k + R() * 1.6, 0.34 - b * 0.12, 0.1 + Math.random() * 0.09, b < 0.4 ? '#9fd0ff' : b < 0.75 ? '#ffd45a' : '#ff7d1f', 0.8, -1.3); }
+    if (c.kerb && c.vf > 20 && Math.random() < dt * 14) spawn(x + rx * Math.sign(c.d) + R(), y + 0.12, z + rz * Math.sign(c.d) + R(), -fx * 9 + R() * 3, 1.5 + Math.random() * 2, -fz * 9 + R() * 3, 0.13, 0.3, '#ffd98a', 1, 0, 12); // 底板擦出火星
+    if (c.tow > 0.15 && Math.random() < dt * 30 * c.tow) spawn(x + rx * R() * 2.4 + fx * 2, y + 0.5 + Math.random() * 0.9, z + rz * R() * 2.4 + fz * 2, -fx * 14, 0, -fz * 14, 0.16, 0.22, '#dff1ff', 0.55);
     if (c.zap > 0 && Math.random() < dt * 40) spawn(x + R() * 3, y + 0.5 + Math.random() * 1.4, z + R() * 3, 0, 1, 0, 0.3, 0.2, '#c9a8ff', 1);
   }
   function objects(race, back, T) {
@@ -71,5 +73,10 @@ gl_FragColor=vec4(k,c.a*a);
     geo.attributes.position.needsUpdate = geo.attributes.tone.needsUpdate = geo.attributes.size.needsUpdate = true;
     for (const q of rings) if (q.t > 0) { q.t -= dt * 2.6; q.m.scale.setScalar(q.r * (1 - Math.max(0, q.t) ** 2) + 0.1); q.m.material.opacity = Math.max(0, q.t) * 0.7; q.m.visible = q.t > 0; }
   }
-  return { mat, spawn, trail, objects, event, update };
+  // 速度线：固定在镜头空间里的一圈细条，只在喷射或吃到尾流的那一格画面里画；位置全在显卡上算
+  const SL = 44, sq = new Float32Array(SL * 12), sd = new Float32Array(SL * 16), sx = []; for (let i = 0; i < SL; i++) { const a = (i / SL) * 6.283 + R() * 0.12, r = 2.6 + Math.random() * 3.4, z = Math.random(), l = 2 + Math.random() * 3; for (let k = 0; k < 4; k++) sd.set([a, r, z, l], (i * 4 + k) * 4); sq.set([-1, 0, 0, 1, 0, 0, -1, 1, 0, 1, 1, 0], i * 12); sx.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4 + 1, i * 4 + 3, i * 4 + 2); }
+  const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.BufferAttribute(sq, 3)); lg.setAttribute('seed', new THREE.BufferAttribute(sd, 4)); lg.setIndex(sx);
+  const streaks = new THREE.Mesh(lg, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { gTime: SHARED.gTime, k: { value: 0 } }, vertexShader: 'attribute vec4 seed;varying float a;uniform float gTime;void main(){float f=fract(seed.z+gTime*(1.6+seed.z*.7)),z=-34.+f*32.;vec2 d=vec2(cos(seed.x),sin(seed.x));a=smoothstep(0.,.25,f)*smoothstep(1.,.8,f)*(1.-position.y*.8);gl_Position=projectionMatrix*vec4(d*seed.y+vec2(-d.y,d.x)*position.x*.011,z-position.y*seed.w,1.);}', fragmentShader: 'varying float a;uniform float k;void main(){gl_FragColor=vec4(vec3(.9,.95,1.),a*k);\n#include <colorspace_fragment>\n}' })); streaks.frustumCulled = false; streaks.renderOrder = 7; streaks.visible = false; scene.add(streaks);
+  const rush = (c) => { const k = !c || c.done !== null ? 0 : Math.max(c.boost > 0 ? Math.min(1, c.boost * 3) * 0.5 : 0, c.tow * 0.34); streaks.visible = k > 0.02; streaks.material.uniforms.k.value = k; };
+  return { mat, spawn, trail, objects, event, update, rush };
 }

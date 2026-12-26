@@ -1,9 +1,13 @@
 // 一轮比赛的全部规则：物理、道具、障碍、名次。不碰画面，所以能在测试里整场快进。
-import { SHOULDER, gap, wrap, hazardAt } from './track.js';
+import { SHOULDER, TOP, TURN, gap, wrap, hazardAt } from './track.js';
 import { drive } from './bot.js';
 
 export const DT = 1 / 120;
-export const TOP = 42, ACC = 34, GRAV = 24;
+export const ACC = 34, GRAV = 24;
+export { TOP };
+// 漂移按“车头转过的角度”蓄力（弧度）：直线上左右晃攒不出喷射，弯越大喷得越久。[需要的角度, 喷射秒数]
+export const DRIFT = [[0.85, 0.7], [1.9, 1.2], [3.1, 1.8]];
+export const TOW = 24; // 尾流能拖到的距离（米）
 export const ITEMS = ['boost', 'bomb', 'oil', 'shield', 'rocket', 'emp'];
 export const ITEM_NAMES = { boost: '氮气', bomb: '炸弹', oil: '油渍', shield: '护盾', rocket: '导弹', emp: '电磁脉冲' };
 export const POINTS = [12, 9, 7, 5, 4, 3, 2, 1];
@@ -15,7 +19,7 @@ const byOrder = (a, b) => (a.retired ? 1 : 0) - (b.retired ? 1 : 0) || (a.done ?
 
 export class Race {
   constructor(track, entrants, { laps = 5, seed = 1 } = {}) {
-    this.track = track; this.laps = laps; this.rand = rng(seed); this.t = 0; this.phase = 'countdown'; this.count = 3.6;
+    this.track = track; track.line; /* 载入时就算好赛车线，免得发车瞬间卡一下 */ this.laps = laps; this.rand = rng(seed); this.t = 0; this.phase = 'countdown'; this.count = 3.6;
     this.events = []; this.shots = []; this.oils = []; this.nextShot = 1;
     this.boxes = track.boxes.map((b) => ({ ...b, off: 0 }));
     this.firstDone = null; this.ranking = []; this.rankTimer = 0;
@@ -26,7 +30,7 @@ export class Race {
         ...e, i, x, y: p.y, z, yaw, vx: 0, vz: 0, vy: 0, px: x, py: p.y, pz: z, pyaw: yaw, s, d, vf: 0,
         total: s - track.length, lap: 0, best: null, lapStart: 0, done: null, rank: i + 1,
         in: { steer: 0, gas: false, brake: false }, steer: 0, air: false, boost: 0, spin: 0, spinDir: 1, inv: 0, squash: 0, zap: 0, shield: 0,
-        drift: 0, charge: 0, item: null, rolling: 0, slip: 0, wrong: 0, stuck: 0, gasAt: null, road: 'road', skill: e.skill ?? 1,
+        drift: 0, charge: 0, tier: 0, tow: 0, towing: -1, towOff: 0, threat: 0, kerb: false, marks: [], bestMarks: null, delta: null, item: null, rolling: 0, slip: 0, wrong: 0, stuck: 0, gasAt: null, road: 'road', skill: e.skill ?? 1,
         ai: { lane: (this.rand() - 0.5) * 1.1, think: 1 + this.rand() * 2, mood: this.rand() * 9 },
       };
     });
@@ -54,7 +58,7 @@ export class Race {
       if (c.bot || c.auto || c.done !== null) drive(this, c, dt);
       this.stepCar(c, dt);
     }
-    this.collide(); this.stepShots(dt);
+    this.draft(dt); this.collide(); this.stepShots(dt);
     for (const b of this.boxes) if (b.off > 0) b.off -= dt;
     for (let i = this.oils.length; i--;) if ((this.oils[i].life -= dt) <= 0) this.oils.splice(i, 1);
     if ((this.rankTimer -= dt) <= 0) {
@@ -79,13 +83,13 @@ export class Race {
     if (c.rolling > 0 && (c.rolling -= dt) <= 0) { c.item = this.pick(c); this.emit('item', c, { item: c.item }); }
     let fx = Math.sin(c.yaw), fz = Math.cos(c.yaw), vf = c.vx * fx + c.vz * fz, vl = c.vx * -fz + c.vz * fx;
     const spinning = c.spin > 0, off = Math.abs(c.d) > T.half + 0.4 && !T.inCrossing(c.s, T.half), steer = spinning ? 0 : inp.steer, cross = T.inCrossing(c.s, T.half + SHOULDER + 3);
-    c.steer += (steer - c.steer) * Math.min(1, dt * 14);
+    c.steer += (steer - c.steer) * Math.min(1, dt * 26); // 约 40 毫秒跟上手的动作
     c.road = off ? 'off' : 'road';
     if (!c.air) for (const q of T.patches) { const a = gap(c.s, q.s, L); if (a > 0 && a < q.len && Math.abs(c.d - q.d) < q.hw) c.road = q.kind; }
 
     // 纵向：落后的车略快一点，比赛更胶着
     const lead = this.ranking[0].total - c.total;
-    let top = TOP * c.skill * (1 + clamp(lead / 260, 0, 0.09));
+    let top = TOP * c.skill * (1 + clamp(lead / 260, 0, 0.06) + c.tow * 0.05);
     if (off || c.road === 'sand') top *= c.boost > 0 ? 0.8 : 0.52;
     if (c.boost > 0) top *= 1.36;
     if (c.zap > 0) top *= 0.55;
@@ -104,18 +108,19 @@ export class Race {
     // 漂移：油门不松，转弯时点住刹车；松开刹车时按积攒的时间喷射
     if (!drifting && !spinning && !c.air && inp.gas && inp.brake && Math.abs(c.steer) > 0.25 && vf > 15) { c.drift = Math.sign(c.steer); c.charge = 0; }
     if (drifting) {
-      if (!spinning) c.charge += dt * (0.5 + 0.7 * Math.max(0, c.steer * c.drift));
+      const n = DRIFT.findLastIndex((q) => c.charge >= q[0]) + 1; if (n > c.tier) { c.tier = n; this.emit('charge', c, { tier: n }); }
       if (!inp.brake || !inp.gas || vf < 11 || spinning || c.air) {
-        const kick = c.charge > 1.5 ? 1.3 : c.charge > 0.65 ? 0.7 : 0;
-        if (kick && !spinning && vf > 11) { c.boost = Math.max(c.boost, kick); this.emit('driftboost', c, { big: kick > 1 }); }
-        c.drift = 0; c.charge = 0;
+        if (n && !spinning && vf > 11) { c.boost = Math.max(c.boost, DRIFT[n - 1][1]); this.emit('driftboost', c, { tier: n }); }
+        c.drift = 0; c.charge = 0; c.tier = 0;
       }
     }
 
     // 转向：小角度时自动贴合道路方向，手机操控更稳
     const v = Math.abs(vf), roadYaw = Math.atan2(p.tx, p.tz), rel = angle(roadYaw - c.yaw);
-    let rate = c.steer * Math.min(1, v / 7) * (2.25 - 0.95 * Math.min(1, v / TOP)) * Math.sign(vf || 1);
-    if (c.drift) rate = rate * 1.05 + c.drift * 0.55;
+    let rate = c.steer * Math.min(1, v / 7) * (TURN[0] - TURN[1] * Math.min(1, v / TOP)) * Math.sign(vf || 1);
+    // 重心转移：收油或带刹车入弯，车头更肯转；喷射中推头。想转得更急就漂移，往回打方向可以放宽弧线
+    if (c.drift) { rate = rate * 1.05 + c.drift * 0.6; if (!c.air) c.charge += Math.max(0, rate * c.drift) * dt; }
+    else if (!c.air && vf > 12) rate *= inp.brake ? 1.2 : c.boost > 0 ? 0.92 : inp.gas ? 1 : 1.1;
     if (c.air) rate *= 0.35;
     c.yaw -= rate * dt;
     if (!c.air && !spinning && !c.drift && Math.abs(rel) < 0.9 && vf > 4) c.yaw += rel * (1 - Math.abs(c.steer)) * 1.1 * dt;
@@ -136,7 +141,7 @@ export class Race {
     // 位置、护栏
     const o = T.locate(c.x, c.z, c.s, (c.o ??= {})), adv = gap(o.s, c.s, L), prevS = c.s;
     c.total += adv; c.s = o.s; c.d = o.d; T.at(c.s, p);
-    const lim = T.half + SHOULDER - 1.1;
+    const lim = T.half + SHOULDER - 1.1, edge = Math.abs(c.d) - T.half; c.kerb = !c.air && edge > -0.9 && edge < 0.9 && !cross;
     if (Math.abs(c.d) > lim) {
       const side = Math.sign(c.d), nx = p.nx * side, nz = p.nz * side, over = Math.abs(c.d) - lim;
       c.x -= nx * over; c.z -= nz * over; c.d = lim * side;
@@ -161,14 +166,17 @@ export class Race {
       if (!jumped) c.y += (g - c.y) * Math.min(1, dt * 40);
     }
 
+    // 分段计时：每圈 24 段，和自己的最快圈实时比较
+    const seg = Math.floor(((c.total / L) - c.lap) * 24); if (seg > 0 && seg < 24 && c.marks[seg] === undefined && c.lap >= 0) { c.marks[seg] = this.t - c.lapStart; if (c.bestMarks?.[seg] !== undefined) c.delta = c.marks[seg] - c.bestMarks[seg]; }
+
     // 圈数
     const lap = Math.floor(c.total / L);
     if (lap > c.lap) {
       const over = (c.total - lap * L) / Math.max(1, c.vf), now = this.t - Math.max(0, Math.min(over, dt)), time = now - c.lapStart;
       c.lap = lap; c.lapStart = now;
       if (c.done === null) {
-        if (c.best === null || time < c.best) c.best = time;
-        if (lap >= this.laps) { c.done = now; this.firstDone ??= now; c.item = null; this.rankTimer = 0; this.emit('finish', c); } else this.emit('lap', c, { lap: lap + 1, time });
+        c.delta = c.best === null ? null : time - c.best; const top1 = c.best === null || time < c.best; if (top1) { c.best = time; c.bestMarks = c.marks; } c.last = time; c.marks = [];
+        if (lap >= this.laps) { c.done = now; this.firstDone ??= now; c.item = null; this.rankTimer = 0; this.emit('finish', c); } else this.emit('lap', c, { lap: lap + 1, time, best: top1 && lap > 1 });
       }
     }
 
@@ -208,7 +216,7 @@ export class Race {
   hit(c, kind, by = -1) {
     if (c.inv > 0 || c.done !== null) return false;
     if (c.shield > 0) { c.shield = 0; c.inv = 1; this.emit('block', c, { kind, by }); return false; }
-    c.boost = 0; c.drift = 0; c.charge = 0;
+    c.boost = 0; c.drift = 0; c.charge = 0; c.tier = 0; c.tow = 0;
     if (kind === 'emp') { c.zap = 2.2; c.inv = 0.5; }
     else if (kind === 'stomper') { c.squash = 1.6; c.inv = 2.6; c.vx *= 0.25; c.vz *= 0.25; }
     else {
@@ -220,15 +228,38 @@ export class Race {
     return true;
   }
 
+  // 尾流：高速跟在同向前车正后方会越来越快，跟满后送一次弹弓加速；拉出来超车时余势还在
+  draft(dt) {
+    const L = this.track.length;
+    for (const c of this.cars) {
+      let who = -1, near = TOW; if (c.towOff > 0) c.towOff -= dt;
+      if (c.vf > 22 && !c.air && c.spin <= 0 && c.towOff <= 0) for (const o of this.cars) {
+        if (o === c || o.vf < 20 || o.spin > 0 || Math.abs(o.y - c.y) > 2) continue;
+        const a = gap(o.s, c.s, L); if (a > 4 && a < near && Math.abs(o.d - c.d) < 1.9) { near = a; who = o.i; }
+      }
+      c.towing = who; c.tow = clamp(c.tow + (who >= 0 ? dt / 1.7 : -dt / 0.8), 0, 1);
+      if (c.tow >= 1) { c.tow = 0; c.towOff = 2.5; c.boost = Math.max(c.boost, 0.9); this.emit('sling', c, { by: who }); }
+    }
+  }
+
+  // 车身用前后两个圆近似（约 2.1 × 4.5 米），顶到车尾、蹭到侧面都对得上画面；偏离重心的碰撞会带动车头
   collide() {
-    const cs = this.cars;
+    const cs = this.cars, R = 1.05, H = 1.2;
     for (let i = 0; i < cs.length; i++) for (let j = i + 1; j < cs.length; j++) {
-      const a = cs[i], b = cs[j], dx = b.x - a.x, dz = b.z - a.z, q = dx * dx + dz * dz;
-      if (q > 6.25 || q < 1e-6 || Math.abs(a.y - b.y) > 1.6) continue;
-      const m = Math.sqrt(q), nx = dx / m, nz = dz / m, push = (2.5 - m) / 2;
+      const a = cs[i], b = cs[j], dx = b.x - a.x, dz = b.z - a.z;
+      if (dx * dx + dz * dz > 20.5 || Math.abs(a.y - b.y) > 1.6) continue;
+      const ax = Math.sin(a.yaw) * H, az = Math.cos(a.yaw) * H, bx = Math.sin(b.yaw) * H, bz = Math.cos(b.yaw) * H; let q = 4 * R * R, u = 0, w = 0, nx = 0, nz = 0;
+      for (const e of [-1, 1]) for (const f of [-1, 1]) { const x = dx + bx * f - ax * e, z = dz + bz * f - az * e, d = x * x + z * z; if (d < q && d > 1e-6) { q = d; u = e; w = f; nx = x; nz = z; } }
+      if (!u) continue;
+      const m = Math.sqrt(q), push = (2 * R - m) / 2; nx /= m; nz /= m;
       a.x -= nx * push; a.z -= nz * push; b.x += nx * push; b.z += nz * push;
       const rel = (a.vx - b.vx) * nx + (a.vz - b.vz) * nz;
-      if (rel > 0) { const f = Math.min(rel * 0.75, 13), wild = rel > 24; a.vx -= nx * f; a.vz -= nz * f; b.vx += nx * f; b.vz += nz * f; if (rel > 4) this.emit('bump', a, { other: b.i, power: rel }); if (wild) { this.hit(a, 'crash'); this.hit(b, 'crash'); } } // 路口横向猛撞：两车都打转
+      if (rel > 0) {
+        const f = Math.min(rel * 0.75, 13), wild = rel > 24; a.vx -= nx * f; a.vz -= nz * f; b.vx += nx * f; b.vz += nz * f;
+        const twist = Math.min(f, 6) * 0.011; if (a.spin <= 0 && !a.air) a.yaw -= clamp((az * u * nx - ax * u * nz), -1, 1) * twist; if (b.spin <= 0 && !b.air) b.yaw += clamp((bz * w * nx - bx * w * nz), -1, 1) * twist;
+        if (rel > 4) this.emit('bump', a, { other: b.i, power: rel, x: a.x + ax * u + nx * R, z: a.z + az * u + nz * R });
+        if (wild) { this.hit(a, 'crash'); this.hit(b, 'crash'); } // 路口横向猛撞：两车都打转
+      }
     }
   }
 
@@ -265,12 +296,13 @@ export class Race {
     const T = this.track, L = T.length;
     for (let i = this.shots.length; i--;) {
       const p = this.shots[i]; p.t += dt; p.life -= dt; p.s = wrap(p.s + p.vs * dt, L);
-      let boom = p.life <= 0;
+      let boom = p.life <= 0; if (p.kind === 'rocket' && p.target >= 0) { const g = this.cars[p.target], a = gap(g.s, p.s, L); if (a > 0 && a < 90) g.threat = this.t + 0.15; } // 被锁定的车会收到警告
       if (p.kind === 'bomb') { p.d = clamp(p.d + p.vd * dt, -T.half - 3, T.half + 3); const u = p.t / 0.95; p.y = 1 + 7 * 4 * u * (1 - u) * 0.9 - u * 0.6; }
       else {
         const g = this.cars[p.target], a = g ? gap(g.s, p.s, L) : 99;
         p.d += clamp((a > -2 && a < 60 ? g.d : clamp(p.d, -T.half * 0.6, T.half * 0.6)) - p.d, -16 * dt, 16 * dt);
         const w = T.at(p.s), wx = w.x + w.nx * p.d, wz = w.z + w.nz * p.d; for (const c of this.cars) if (c.i !== p.owner && c.done === null && (c.x - wx) ** 2 + (c.z - wz) ** 2 < 5.5 && Math.abs(c.y - w.y) < 3) boom = true;
+        for (let j = this.oils.length; j--;) { const o = this.oils[j]; if ((o.x - wx) ** 2 + (o.z - wz) ** 2 < 6 && Math.abs(o.y - w.y) < 2) { this.oils.splice(j, 1); boom = true; } } // 身后的油渍能拦下导弹
       }
       if (!boom) continue;
       this.shots.splice(i, 1);

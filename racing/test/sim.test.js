@@ -43,6 +43,21 @@ for (const def of TRACKS) test(`${def.name}：镜像赛道同样能跑完`, () =
 test('左右转方向正确，右打方向 d 变大', () => { const r = solo(), c = r.cars[0]; c.in.gas = true; run(r, 1.5); const d = c.d; c.in.steer = 1; run(r, 0.7); assert.ok(c.d > d + 0.5); });
 test('刹车能停住，再按就倒车', () => { const r = solo(), c = r.cars[0]; c.in.gas = true; run(r, 1.5); assert.ok(c.vf > 20); c.in.gas = false; c.in.brake = true; run(r, 1); assert.ok(c.vf < 1); run(r, 1); assert.ok(c.vf < -4); });
 test('漂移后松开刹车会喷射', () => { const r = solo(), c = r.cars[0]; c.in.gas = true; run(r, 1.8); c.in.steer = 1; c.in.brake = true; run(r, 0.8); assert.ok(c.drift === 1); c.in.brake = false; r.step(); assert.ok(c.boost > 0.5); });
+test('漂移按转过的角度蓄力：直线上晃方向攒不出喷射，绕大弯能到三级', () => {
+  const r = solo(), c = r.cars[0]; c.in.gas = true; run(r, 1.8); c.in.brake = true; let n = 0; run(r, 0.9, () => { c.in.steer = n++ < 6 ? 1 : -0.57; }); c.in.brake = false; r.events.length = 0; r.step(); assert.ok(!r.events.some((e) => e.type === 'driftboost'));
+  const T = buildTrack(TRACKS.find((x) => x.id === 'sandiego')), q = new Race(T, [{ id: 'a', bot: true, skill: 1 }], { laps: 3 }); let top = 0; run(q, 60, () => { for (const e of q.events.splice(0)) if (e.type === 'charge') top = Math.max(top, e.tier); }); assert.ok(top >= 2, '最高只到 ' + top);
+});
+test('跟在正后方有尾流，跟满弹弓；并排或对向没有', () => {
+  for (const [side, back, want] of [[0, 9, true], [4, 9, false], [0, -9, false]]) {
+    const r = solo(2), [a, b] = r.cars, T = r.track; let hit = false;
+    for (let i = 0; i < 120 * 2.2; i++) { for (const [c, s, d] of [[a, 60 + i * 0.28, 0], [b, 60 - back + i * 0.28, side]]) Object.assign(c, { s, d, y: 0, vf: 34, air: false, spin: 0 }); r.draft(1 / 120); if (r.events.splice(0).some((e) => e.type === 'sling' && e.car === 1)) hit = true; }
+    assert.equal(hit, want, `偏移 ${side}，距离 ${back}`);
+  }
+});
+test('被导弹锁定会收到警告，身后的油渍能拦下导弹', () => {
+  const r = solo(2), [a, b] = r.cars; a.in.gas = b.in.gas = true; run(r, 1.2); r.ranking.sort((x, y) => y.total - x.total); const [f, g] = r.ranking; g.item = 'rocket'; r.use(g); r.step(); assert.ok(f.threat > r.t); f.item = 'oil'; r.use(f); r.events.length = 0; run(r, 1.5); assert.ok(r.events.some((e) => e.type === 'boom') && !r.events.some((e) => e.type === 'hit' && e.car === f.i));
+});
+test('和自己的最快圈实时比较', () => { const r = new Race(buildTrack(TRACKS[0]), bots(1), { laps: 3 }); let seen = 0; run(r, 80, () => { if (r.cars[0].lap === 1 && r.cars[0].delta !== null) seen++; }); assert.ok(seen > 200); assert.equal(r.cars[0].bestMarks.length, 24); });
 test('踩点起步有奖励，一直按着没有', () => { const r = new Race(buildTrack(TRACKS[0]), [{ id: 'a' }, { id: 'b' }]); r.cars[0].in.gas = true; run(r, 3.3); r.cars[1].in.gas = true; run(r, 0.4); assert.ok(r.cars[1].boost > 0 && r.cars[0].boost <= 0); });
 test('炸弹炸到前车，护盾能挡', () => {
   for (const shield of [0, 5]) {

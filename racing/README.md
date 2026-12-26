@@ -15,10 +15,18 @@ A local party racing game. One computer shows every player's view in split scree
 | --- | --- |
 | Steer | Hold the phone sideways and turn it like a wheel |
 | Gas / brake | Right / left pedal; keep braking after a stop to reverse |
-| Drift | Hold gas and tap brake in a corner; release for a boost |
+| Drift | Hold gas and tap brake in a corner; release for a boost. The further the car turns while sliding, the longer the boost (blue, orange, pink) |
+| Slipstream | Sit right behind a car; when the arc fills you get a slingshot |
 | Use item | Tap the item card in the middle |
 
-No phone? Add keyboard players in the lobby (WASD + E, or arrows + right Shift). Items are nitro, bomb, oil, shield, rocket and EMP.
+No phone? Add keyboard players in the lobby (WASD + E, or arrows + right Shift). Items are nitro, bomb, oil, shield, rocket and EMP. A dropped oil slick or a shield stops an incoming rocket.
+
+## Driving
+- Lift or brake before a corner and the nose turns in harder; boosting makes the car push wide.
+- Under your name: lap time, then the live gap to your own best lap. Green is faster.
+- Above your position: the gap to the car ahead, or your lead. The arrow at the bottom is a car close behind, in its own colour, and a red alarm means a rocket is coming.
+- The computer keeps a lap record for each track in this browser, with mirrored tracks separate.
+- Computer drivers follow a calculated racing line, brake for corners, drift and use your slipstream. Lower levels are less precise and have a lower top speed; the hardest level at most matches yours.
 
 ## Tracks and scoring
 Twelve short tracks: Paris, Sedona, Grand Canyon, Brooklyn Bridge, Manhattan, New Orleans, Highway 1, San Diego, plus a beach, a sunset canyon, a snowy pass and a neon city. The eight real places all cross themselves, either at a level crossing with cross traffic or over a bridge.
@@ -38,3 +46,5 @@ Resolution also drops automatically to protect the frame rate. Alt+F shows the f
 
 ## Development
 `public/js/sim/` holds the tracks, physics and items and runs without graphics; `public/js/host/` is the computer screen; `public/js/pad.js` is the phone; `server.js` serves the pages and relays input. Run `npm test` for the tests and `node test/fake-phones.mjs 4` to simulate four phones.
+
+The engine sound uses the synthesizer from [mrdoob/Starter-Kit-Racing](https://github.com/mrdoob/Starter-Kit-Racing) (MIT), kept unmodified with its licence in `public/js/vendor/engine-worklet.js`.

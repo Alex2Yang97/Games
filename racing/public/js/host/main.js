@@ -1,8 +1,8 @@
 // 大厅 → 多轮比赛 → 积分榜 → 颁奖 的完整流程
 import { createView, layout } from './view.js';
-import { buildTrack } from '../sim/track.js';
+import { buildTrack, gap } from '../sim/track.js';
 import { TRACKS, mirror } from '../sim/tracks.js';
-import { Race, DT, ITEM_NAMES } from '../sim/race.js';
+import { Race, DT, DRIFT, ITEM_NAMES } from '../sim/race.js';
 import { COLORS, ICONS } from '../shared.js';
 import * as snd from './audio.js';
 
@@ -15,7 +15,7 @@ const BOT_NAMES = ['阿漂', '老油门', '小弯王', '铁头', '慢半拍', '�
 const saved = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const cfg = Object.assign({ rounds: 4, laps: 5, fill: 6, level: 1, double: true, off: [], look: 'smooth' }, saved('cfg2', {})); // off：不想跑的赛道
 const keepCfg = () => localStorage.setItem('cfg2', JSON.stringify(cfg)), chosen = () => { const l = TRACKS.filter((d) => !cfg.off.includes(d.id)); return l.length ? l : TRACKS; };
-const LEVEL = [[0.8, 0.87], [0.87, 0.94], [0.94, 1.0]];
+const LEVEL = [[0.74, 0.79], [0.81, 0.87], [0.91, 1.0]];
 let info = { join: location.origin, secure: true }, roster = [], phase = 'lobby', match = null, race = null, track = null, paused = false;
 const inputs = new Map(); // id -> {steer, gas, brake, at}
 const view = createView($('gl')); view.quality(cfg.look === 'fine');
@@ -95,9 +95,10 @@ function entrants() {
   const key = new Map(list.map((e) => [e.id, match.round ? match.scores.get(e.id).points + Math.random() * 0.5 : Math.random()])); return list.sort((a, b) => key.get(a.id) - key.get(b.id));
 }
 const isDouble = () => cfg.double && match.rounds > 1 && match.round === match.rounds - 1;
+const TIPS = ['跟在前车正后方吃尾流，弧线攒满会弹射超车', '漂移转过的角度越大，喷射越久：蓝、橙、粉三级', '漂移中往回打方向可以放宽弧线，继续打则收得更紧', '入弯前收油或点刹，车头更肯转', '画面底部的箭头是身后来车，提前守住内线', '出现“导弹来袭”时，丢油渍或开护盾都能挡下', '“1”出现后、“出发”前踩下油门，就是完美起步']; let tipAt = Math.floor(Math.random() * 7);
 function nextRound() {
   clearTimers(); clearHud(); const def = match.order[match.round]; track = buildTrack(def); race = new Race(track, entrants(), { laps: match.laps, seed: (Math.random() * 1e9) | 0 }); view.load(track, race); flyT = 0; setPhase('intro');
-  $('screen').replaceChildren(h('section', { class: 'intro' }, h('p', { class: 'round' }, `第 ${match.round + 1} / ${match.rounds} 轮`, isDouble() ? h('b', {}, '积分双倍') : null), h('h1', {}, def.name), h('p', { class: 'hint' }, def.hint)));
+  $('screen').replaceChildren(h('section', { class: 'intro' }, h('p', { class: 'round' }, `第 ${match.round + 1} / ${match.rounds} 轮`, isDouble() ? h('b', {}, '积分双倍') : null), h('h1', {}, def.name), h('p', { class: 'hint' }, def.hint), recordOf(def) ? h('p', { class: 'rec' }, `赛道纪录 ${clock(recordOf(def).t)}　${recordOf(def).name}`) : null, h('p', { class: 'tip' }, '技巧　' + TIPS[tipAt++ % TIPS.length])));
   later(startRace, 5200);
 }
 function startRace() { clearTimers(); $('screen').replaceChildren(); setPhase('race'); buildHud(); }
@@ -162,7 +163,7 @@ function drawResult(mul) {
   const res = match.last.map((r) => ({ ...match.scores.get(r.id), ...r, total: match.scores.get(r.id).points })), last = match.round === match.rounds - 1, tot = standings(); let left = 15; const btn = h('button', { class: 'go', onclick: advance });
   const tick = () => { btn.textContent = `${last ? '看总排名' : '下一轮'}（${left}）`; if (left-- <= 0) advance(); else later(tick, 1000); };
   $('screen').replaceChildren(h('section', { class: 'sheet' }, h('header', {}, h('h2', {}, `第 ${match.round + 1} 轮 · ${track.name}`), mul > 1 ? h('b', {}, '积分双倍') : null),
-    table(res, [['名次', (r) => r.rank, 'num big'], ['车手', (r) => plate(r), 'who'], ['用时', (r) => (r.time ? clock(r.time) : r.retired ? '中途退出' : '未完赛'), 'num'], ['最快圈', (r) => h('span', { class: r.fastest ? 'fast' : '' }, clock(r.best)), 'num'], ['本轮', (r) => '+' + r.last, 'num'], ['总分', (r) => r.total, 'num big'], ['总排名', (r) => tot.findIndex((s) => s.id === r.id) + 1, 'num']]), h('footer', {}, h('p', {}, '最快圈额外加 1 分'), btn))); tick(); sendPads(true);
+    table(res, [['名次', (r) => r.rank, 'num big'], ['车手', (r) => plate(r), 'who'], ['用时', (r) => (r.time ? clock(r.time) : r.retired ? '中途退出' : '未完赛'), 'num'], ['最快圈', (r) => h('span', { class: r.fastest ? 'fast' : '' }, clock(r.best)), 'num'], ['本轮', (r) => '+' + r.last, 'num'], ['总分', (r) => r.total, 'num big'], ['总排名', (r) => tot.findIndex((s) => s.id === r.id) + 1, 'num']]), h('footer', {}, h('p', {}, '最快圈额外加 1 分' + (recordOf(track.def) ? `　赛道纪录 ${clock(recordOf(track.def).t)}（${recordOf(track.def).name}）` : '')), btn))); tick(); sendPads(true);
 }
 function drawFinal() {
   clearTimers(); setPhase('final'); const tot = standings(), top = [tot[1], tot[0], tot[2]]; snd.play('finish');
@@ -178,7 +179,7 @@ function buildHud() {
   const mine = race.cars.filter((c) => !c.bot), n = mine.length, [cols, rows] = layout(n); $('hud').style.cssText = `grid-template-columns:repeat(${cols},1fr);grid-template-rows:repeat(${rows},1fr);--u:${Math.max(0.52, 1 / Math.max(cols, rows * 0.85)).toFixed(3)}`;
   $('hud').classList.toggle('tight', cols > 2);
   mine.sort((a, b) => roster.findIndex((p) => p.id === a.id) - roster.findIndex((p) => p.id === b.id));
-  cells = mine.map((c, i) => { const q = {}, el = h('div', { class: 'cell' + (cols > 1 && i % cols >= Math.floor(cols / 2) ? ' right' : '') + (cols > 1 && i === cols - 1 ? ' edge' : ''), style: paint(c.color) }, h('div', { class: 'low' }, (q.rank = h('div', { class: 'rank' })), (q.speed = h('div', { class: 'speed' }))), h('div', { class: 'top' }, h('span', { class: 'nm' }, c.name), (q.lap = h('span', { class: 'lap' }))), (q.item = h('div', { class: 'item' })), (q.msg = h('div', { class: 'msg' })), (q.note = h('div', { class: 'note' }))); $('hud').append(el); return { c, el, q, cache: {}, msgUntil: 0 }; });
+  cells = mine.map((c, i) => { const q = {}, el = h('div', { class: 'cell' + (cols > 1 && i % cols >= Math.floor(cols / 2) ? ' right' : '') + (cols > 1 && i === cols - 1 ? ' edge' : ''), style: paint(c.color) }, h('div', { class: 'low' }, (q.rank = h('div', { class: 'rank' })), (q.speed = h('div', { class: 'speed' }))), h('div', { class: 'top' }, h('span', { class: 'nm' }, c.name), (q.lap = h('span', { class: 'lap' }))), (q.item = h('div', { class: 'item' })), (q.msg = h('div', { class: 'msg' })), (q.note = h('div', { class: 'note' })), (q.time = h('div', { class: 'time' }, h('b'), h('i'))), (q.gap = h('div', { class: 'gap' })), (q.arc = h('div', { class: 'arc', html: '<svg viewBox="0 0 100 30"><path d="M6 6Q50 38 94 6"/><path pathLength="100" d="M6 6Q50 38 94 6"/></svg>' })), (q.back = h('div', { class: 'back' }))); $('hud').append(el); return { c, el, q, cache: {}, msgUntil: 0, pan: cols > 1 ? ((i % cols) / (cols - 1) - 0.5) * 1.3 : 0, rank: c.rank }; });
   views = cells.map((x) => x.c.i);
   const spare = cols * rows - n; if (spare) { side = h('div', { class: 'cell side' }, h('div', { class: 'mapbox' }), h('ol')); $('hud').append(side); }
   // 小地图：只画一次底图，比赛中只更新圆点
@@ -191,6 +192,21 @@ function buildHud() {
 let views = [];
 const set = (x, k, v, f) => { if (x.cache[k] !== v) { x.cache[k] = v; f(x.q[k] || x.el, v); } };
 const flash = (i, s, ms = 900, cls = '') => { const x = cells.find((q) => q.c.i === i); if (!x) return; x.q.msg.textContent = s; x.q.msg.className = 'msg show ' + cls; x.msgUntil = performance.now() + ms; };
+// 圈速、车距、漂移蓄力、来袭提示。只在内容变化时才改页面
+const lapClock = (s) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`, diff = (d) => (d < 0 ? '−' : '+') + Math.abs(d).toFixed(2);
+function extra(x, now) {
+  const c = x.c, live = c.done === null && race.phase === 'race', order = race.ranking, front = order[c.rank - 2], sec = (a, b) => Math.max(0, (a.total - b.total) / Math.max(12, b.vf));
+  if (c.lap !== x.lap) { x.lap = c.lap; x.hold = c.last && c.lap > 0 ? now + 2600 : 0; } const held = now < x.hold; // 过线后停留一会儿，看清上一圈
+  set(x, 'time', live && c.total > 0 ? (held ? clock(c.last) : lapClock(race.t - c.lapStart)) + '|' + (c.delta === null || (!held && !c.marks.length) ? '' : diff(c.delta)) : '', (e, v) => { const [a, b = ''] = v.split('|'); e.firstChild.textContent = a; e.lastChild.textContent = b; e.className = 'time' + (b ? (b[0] === '−' ? ' up' : ' down') : ''); });
+  if (!x.gapAt || now - x.gapAt > 240) { x.gapAt = now; const rear = order[c.rank]; set(x, 'gap', live && race.t > 3 ? (front && front.done === null ? `距前车 ${sec(front, c).toFixed(1)} 秒` : rear && c.rank === 1 ? `领先 ${sec(c, rear).toFixed(1)} 秒` : '') : '', (e, v) => { e.textContent = v; }); }
+  if (c.rank !== x.rank) { if (live && race.t > 4) { x.q.rank.classList.remove('up', 'down'); void x.q.rank.offsetWidth; x.q.rank.classList.add(c.rank < x.rank ? 'up' : 'down'); if (c.rank < x.rank) snd.play('pass', x.pan); } x.rank = c.rank; }
+  const lv = DRIFT[Math.min(2, c.tier)], from = c.tier ? DRIFT[Math.min(2, c.tier - 1)][0] : 0, p = c.drift ? 'd' + c.tier + ',' + (c.tier > 2 ? 100 : Math.round(((c.charge - from) / (lv[0] - from)) * 20) * 5) : c.tow > 0.05 ? 't,' + Math.round(c.tow * 20) * 5 : ''; // 漂移蓄力与尾流共用一条弧
+  set(x, 'arc', p, (e, v) => { const [k, n] = v.split(','); e.className = 'arc' + (v ? ' show ' + k : ''); if (v) e.firstChild.lastChild.style.strokeDashoffset = 100 - n; });
+  // 后方来车：箭头指出它在左后还是右后；被导弹锁定时变红闪烁
+  let near = 20, who = null; if (live) for (const o of race.cars) { if (o === c || Math.abs(o.y - c.y) > 2) continue; const a = gap(c.s, o.s, track.length); if (a > 1.5 && a < near && o.vf > c.vf - 6) { near = a; who = o; } }
+  const hot = live && c.threat > race.t; set(x, 'back', hot ? 'hot' : who ? `${who.color},${Math.round(Math.max(-1, Math.min(1, (who.d - c.d) / 7)) * 8)}` : '', (e, v) => { e.className = 'back' + (v ? ' show' : '') + (v === 'hot' ? ' hot' : ''); if (v === 'hot') { e.textContent = '导弹来袭'; e.style.left = '50%'; } else if (v) { const [k, d] = v.split(','); e.textContent = ''; e.style.setProperty('--b', COLORS[k].hex); e.style.left = 50 + d * 2.6 + '%'; } });
+  if (hot && now - (x.warned || 0) > 260) { x.warned = now; snd.play('alarm', x.pan); }
+}
 let hudAt = 0;
 function hud(now) {
   if (now - hudAt < 70) return; hudAt = now;
@@ -200,9 +216,16 @@ function hud(now) {
     if (now > x.msgUntil && x.msgUntil) { x.q.msg.className = 'msg'; x.msgUntil = 0; }
     const left = race.timeLeft, note = c.done !== null ? `完赛 第 ${c.rank} 名` : c.wrong > 0.5 ? '方向反了' : c.auto ? '已断线，电脑代驾中' : left !== null && left < 30 ? `还剩 ${Math.ceil(left)} 秒` : ''; set(x, 'note', note, (e, v) => { e.textContent = v; e.classList.toggle('show', !!v); });
   }
+  for (const x of cells) extra(x, now);
   const g = map.getContext('2d'); g.clearRect(0, 0, map.width, map.height); g.drawImage(mapBg, 0, 0); const r = side ? 11 : 8;
   for (let i = race.ranking.length; i--;) { const c = race.ranking[i]; g.beginPath(); g.arc(map.px(c.x), map.pz(c.z), c.bot ? r * 0.72 : r, 0, 7); g.fillStyle = COLORS[c.color].hex; g.fill(); g.lineWidth = 2.5; g.strokeStyle = c.bot ? 'rgba(15,17,22,.7)' : '#15171c'; g.stroke(); }
   if (side) { const key = race.ranking.map((c) => c.i).join(); if (side.key !== key) { side.key = key; side.lastChild.replaceChildren(...race.ranking.map((c) => h('li', { style: paint(c.color) }, h('b', {}, String(c.rank)), h('i', { class: 'swatch' }), h('span', { class: 'nm' }, c.name)))); } }
+}
+// 赛道纪录：每条赛道最快的一圈，只记真人自己开出来的，存在这台电脑上
+const records = saved('records', {}), recordOf = (d) => records[d.id + (d.mirrored ? '~' : '')];
+function record(c, time) {
+  if (!time || c.auto || phase !== 'race') return; const d = track.def, old = recordOf(d); if (old && old.t <= time) return;
+  records[d.id + (d.mirrored ? '~' : '')] = { t: +time.toFixed(3), name: c.name }; localStorage.setItem('records', JSON.stringify(records)); if (old) { flash(c.i, '赛道新纪录', 1800, 'small gold'); snd.play('record', cells.find((x) => x.c === c)?.pan); }
 }
 function onEvent(e) {
   view.event(e); if (phase === 'lobby') return; const human = e.car >= 0 && !race.cars[e.car].bot, name = (i) => race.cars[i]?.name;
@@ -210,9 +233,9 @@ function onEvent(e) {
   else if (e.type === 'boom') snd.play('boom'); else if (e.type === 'end' && phase === 'race') later(finishRace, 1200);
   if (e.type === 'hit' && e.by >= 0 && e.by !== e.car && !race.cars[e.by].bot) flash(e.by, `命中 ${name(e.car)}`, 1100, 'small');
   if (!human) return; const id = race.cars[e.car].id;
-  if (e.type === 'use') snd.play(e.item); else if (e.type !== 'boom') snd.play(e.type);
-  if (e.type === 'perfect') flash(e.car, '完美起步', 1100, 'small'); else if (e.type === 'lap') flash(e.car, e.lap === race.laps ? '最后一圈' : `第 ${e.lap} 圈`, 1300, 'small'); else if (e.type === 'finish') flash(e.car, '冲线！', 1800); else if (e.type === 'block') flash(e.car, '护盾挡下', 900, 'small');
-  if (['hit', 'wall', 'bump', 'land', 'pad', 'box', 'item', 'finish', 'block', 'driftboost', 'perfect'].includes(e.type)) pad(id, { t: 'fx', k: e.type, by: e.kind });
+  const pan = cells.find((x) => x.c.i === e.car)?.pan || 0; if (e.type === 'use') snd.play(e.item, pan); else if (e.type !== 'boom') snd.play(e.type, pan, e);
+  if (e.type === 'perfect') flash(e.car, '完美起步', 1100, 'small'); else if (e.type === 'lap') { flash(e.car, e.lap === race.laps ? '最后一圈' : e.best ? '个人最快圈' : `第 ${e.lap} 圈`, 1300, 'small'); record(race.cars[e.car], e.time); } else if (e.type === 'sling') flash(e.car, '尾流弹弓', 900, 'small'); else if (e.type === 'finish') { flash(e.car, '冲线！', 1800); record(race.cars[e.car], race.cars[e.car].last); } else if (e.type === 'block') flash(e.car, '护盾挡下', 900, 'small');
+  if (['hit', 'wall', 'bump', 'land', 'pad', 'box', 'item', 'finish', 'block', 'driftboost', 'perfect', 'charge', 'sling'].includes(e.type)) pad(id, { t: 'fx', k: e.type, by: e.kind, n: e.tier });
 }
 
 // ---- 同步到手机 ----
@@ -237,7 +260,7 @@ function frame(now) {
   if (phase === 'intro') flyT += dt;
   const alpha = run ? acc / DT : 1; if (run && race.phase === 'done') acc = 0;
   view.draw({ t: T0, dt, alpha, views, mode: phase === 'race' ? 'race' : phase === 'intro' ? 'fly' : 'tv', fly: 0.012 + flyT * 0.024, focus: phase === 'lobby' ? 2 : race.ranking[0]?.i || 0 });
-  if (phase === 'race') { hud(now); if (race.phase === 'race' && !paused) for (const x of cells) snd.engine(x.c.id, x.c, cells.length); } sendPads();
+  if (phase === 'race') { hud(now); if (race.phase === 'race' && !paused) for (const x of cells) snd.engine(x.c.id, x.c, cells.length, x.pan); } sendPads();
   if (!$('fps').hidden && (now | 0) % 20 === 0) $('fps').textContent = `${view.stats.fps.toFixed(0)} 帧  清晰度 ${(view.stats.scale * 100).toFixed(0)}%${view.stats.lean ? '  已自动改用流畅档' : ''}`;
 }
 const drawMute = () => { $('mute').textContent = snd.isMuted() ? '声音：关' : '声音：开'; }; $('mute').onclick = () => { snd.setMuted(!snd.isMuted()); drawMute(); }; drawMute();

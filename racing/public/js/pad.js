@@ -23,7 +23,7 @@ function receive(m) {
   else if (m.t === 'state') { st = m; render(); }
   else if (m.t === 'full') { joined = false; show('join'); $('joinmsg').textContent = '已经坐满 8 人了'; }
   else if (m.t === 'kicked') { joined = false; me = null; $('menu').hidden = true; show('join'); $('joinmsg').textContent = '你已离开比赛，可以重新上车'; }
-  else if (m.t === 'fx') { const bad = m.k === 'hit' || m.k === 'wall'; const cls = m.k === 'hit' ? 'hit' : ['pad', 'box', 'driftboost', 'perfect', 'block', 'finish'].includes(m.k) ? 'nice' : ''; if (cls) { app.classList.remove('hit', 'nice'); void app.offsetWidth; app.classList.add(cls); } navigator.vibrate?.(m.k === 'hit' ? [90, 40, 90] : m.k === 'finish' ? [60, 60, 60, 60, 160] : bad ? 45 : 18); }
+  else if (m.t === 'fx') { const bad = m.k === 'hit' || m.k === 'wall'; const cls = m.k === 'hit' ? 'hit' : ['pad', 'box', 'driftboost', 'sling', 'perfect', 'block', 'finish'].includes(m.k) ? 'nice' : ''; if (cls) { app.classList.remove('hit', 'nice'); void app.offsetWidth; app.classList.add(cls); } navigator.vibrate?.(m.k === 'hit' ? [90, 40, 90] : m.k === 'finish' ? [60, 60, 60, 60, 160] : bad ? 45 : m.k === 'charge' ? 10 + m.n * 12 : 18); }
 }
 const show = (id) => { for (const k of ['join', 'wait', 'drive']) $(k).hidden = k !== id; };
 function render() {
