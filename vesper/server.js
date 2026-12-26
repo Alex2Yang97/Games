@@ -6,7 +6,7 @@ import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url)), PUBLIC = path.join(ROOT, 'public'), THREE_DIR = path.join(ROOT, 'node_modules', 'three', 'build');
-const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.bin': 'application/octet-stream' };
 export const server = http.createServer((req, res) => {
   const end = (code, body = '') => { res.writeHead(code, { 'content-type': 'text/plain; charset=utf-8' }); res.end(body); };
   if (req.method !== 'GET' && req.method !== 'HEAD') return end(405);

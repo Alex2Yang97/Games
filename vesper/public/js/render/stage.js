@@ -8,13 +8,16 @@ import { buildRoads } from './roads.js';
 import { City } from './city.js';
 import { Lights } from './lights.js';
 import { Trees } from './nature.js';
-import { Props } from './props.js';
+import { Props, PROP_MODELS } from './props.js';
+import { loadModels } from './models.js';
+import { CAR_MODELS } from './cars.js';
+import { PEOPLE_MODELS } from './people.js';
 
 export class Stage {
   constructor(canvas) { this.gfx = new Gfx(canvas); this.scene = this.gfx.scene; this.cam = this.gfx.cam; }
   async build(w, ground, step) {
-    const g = this.gfx; await step(0.3); buildTextures(g.r); this.lights = new Lights(g); this.sky = new Sky(g); await step(0.38);
-    this.terrain = new Terrain(g, w); await step(0.5); buildRoads(g, w); await step(0.58); this.city = new City(g, w); await step(0.7); this.trees = new Trees(g, w); await step(0.78); this.props = new Props(g, w, ground); this.w = w; this.ground = ground; this.lampAt = { x: 1e9, z: 0 };
+    const g = this.gfx, models = loadModels([...CAR_MODELS, ...PEOPLE_MODELS, ...PROP_MODELS]); await step(0.3); buildTextures(g.r); this.lights = new Lights(g); this.sky = new Sky(g); await step(0.38);
+    this.terrain = new Terrain(g, w); await step(0.5); buildRoads(g, w); await step(0.58); this.city = new City(g, w); await step(0.7); this.trees = new Trees(g, w); await step(0.78); this.models = await models; this.props = new Props(g, w, ground, this.models); this.w = w; this.ground = ground; this.lampAt = { x: 1e9, z: 0 };
     this.sky.apply(); this.sky.updateEnv(true);
   }
   // 灯光图里不会动的灯：走远了或街区变了才重新收集

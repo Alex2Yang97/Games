@@ -40,4 +40,13 @@
 显卡跟不上时，游戏会自动降低分辨率。也可以在设置里把画质调成“均衡”或“流畅”，或减少车流。高刷新率屏幕把帧率上限设为“跟随屏幕”，操作延迟最低。
 
 ## 开发
-`npm test` 会检查每条路的路面、所有车辆、警察、存档、双语和服务器，还会让机器人把主线从头打到尾。所有内容都由代码生成，没有图片、模型或声音文件。`public/js/sim` 是模拟层，不依赖浏览器；`public/js/render` 负责画面；`public/js/game` 是输入、镜头、声音和菜单。
+`npm test` 会检查每条路的路面、所有车辆、三维模型、警察、存档、双语和服务器，还会让机器人把主线从头打到尾。贴图、建筑、地形、树和声音在游戏载入时由代码生成。`public/js/sim` 是模拟层，不依赖浏览器；`public/js/render` 负责画面；`public/js/game` 是输入、镜头、声音和菜单。
+
+车辆、人物和街道设施是原创模型，造型写在 `tools/` 的 Python 脚本里，用 Blender 生成，每个有三级细节。成品已经放在 `public/models`（22 MB），只有改模型时才需要 Blender。重新生成时，在 Python 3.13 环境里安装 Blender 的 Python 模块，再运行脚本：
+
+```bash
+pip install bpy==5.2.6 numpy
+python tools/bake.py all
+```
+
+也可以只重做一组或一个模型，例如 `python tools/bake.py cars adagio`。分组有 `cars`、`craft`、`people` 和 `props`。

@@ -40,4 +40,13 @@ Click the map to set a destination. The full list is under Controls in the menu.
 The game lowers its resolution by itself when the graphics card falls behind. You can also pick Balanced or Fast graphics in Settings, or reduce traffic. On a high-refresh display, set the frame rate limit to Match display for the lowest input delay.
 
 ## Development
-`npm test` checks every road surface, all vehicles, the police, saving, both languages and the server, and has a bot play the whole story. Everything is generated in code; there are no image, model or sound files. `public/js/sim` is the simulation and runs without a browser, `public/js/render` draws it, and `public/js/game` holds input, camera, sound and menus.
+`npm test` checks every road surface, all vehicles, the 3D models, the police, saving, both languages and the server, and has a bot play the whole story. Textures, buildings, terrain, trees and sounds are generated in code while the game loads. `public/js/sim` is the simulation and runs without a browser, `public/js/render` draws it, and `public/js/game` holds input, camera, sound and menus.
+
+Vehicles, people and street furniture are original models described in Python under `tools/` and built with Blender, with three levels of detail each. The results are in `public/models` (22 MB), so you only need Blender to change them. To rebuild, install Blender's Python module in a Python 3.13 environment and run the script:
+
+```bash
+pip install bpy==5.2.6 numpy
+python tools/bake.py all
+```
+
+You can also rebuild one group or one model, for example `python tools/bake.py cars adagio`. The groups are `cars`, `craft`, `people` and `props`.

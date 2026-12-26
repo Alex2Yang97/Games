@@ -9,7 +9,7 @@ export const STATIONS = [
   { name: '海盐 FM', bpm: 124, swing: 0.05, ch: [[41, 0, 4, 7, 11], [46, 0, 4, 7, 14], [43, 0, 3, 7, 10], [36, 0, 4, 7, 10]], kick: [0, 6, 8, 14], snare: [3, 6, 10, 13], hat: [0, 2, 3, 4, 6, 8, 10, 11, 12, 14], bass: [0, 6, 8, 14], pad: 'triangle', lead: 'triangle', dens: 0.36, cut: 3200, rim: true, pluck: true },
 ];
 export class Sound {
-  constructor(set) { this.set = set; this.ready = false; this.st = 0; this.step = 0; this.nt = 0; }
+  constructor(set) { this.set = set; this.ready = false; this.cam = { x: 0, y: 0, z: 0 }; this.yaw = 0; this.st = 0; this.step = 0; this.nt = 0; }
   init() {
     if (this.ready) { this.a.resume(); return; } const a = this.a = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' }); this.ready = true; const comp = a.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 5; comp.attack.value = 0.002; comp.release.value = 0.16; this.out = a.createGain(); this.out.connect(comp).connect(a.destination); const n = a.sampleRate * 2, b = this.noise = a.createBuffer(1, n, a.sampleRate), d = b.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
     const ir = a.createBuffer(2, a.sampleRate * 1.3, a.sampleRate); for (let c = 0; c < 2; c++) { const q = ir.getChannelData(c); for (let i = 0; i < q.length; i++) q[i] = (Math.random() * 2 - 1) * (1 - i / q.length) ** 3.5; } this.rev = a.createConvolver(); this.rev.buffer = ir; this.rg = a.createGain(); this.rg.gain.value = 0.32; this.rev.connect(this.rg).connect(this.out); this.sfx = a.createGain(); this.sfx.connect(this.out);

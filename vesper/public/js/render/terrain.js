@@ -15,7 +15,7 @@ export class Terrain {
     }
     const tex = (d, f, t, lin) => { const x = new THREE.DataTexture(d, n, n, f, t); x.magFilter = x.minFilter = lin ? THREE.LinearFilter : THREE.NearestFilter; x.needsUpdate = true; return x; };
     this.hTex = tex(half, THREE.RedFormat, THREE.HalfFloatType, true); this.nTex = tex(nr, THREE.RGBAFormat, THREE.UnsignedByteType, true);
-    const oc = new Uint8Array(n * n); for (let k = 0; k < n * n; k++) { const o = occ[k]; oc[k] = o >= 1 && o <= 3 && urban((k % n) * CELL - HALF, Math.floor(k / n) * CELL - HALF) ? 6 : o; } this.oTex = tex(oc, THREE.RedFormat, THREE.UnsignedByteType, false);
+    const ring = [1, -1, n, -n, n + 1, n - 1, 1 - n, -1 - n, 2, -2, 2 * n, -2 * n], oc = new Uint8Array(n * n); for (let k = 0; k < n * n; k++) { let o = occ[k]; if (o === OCC.ROAD || o === OCC.WALK) { const i = k % n, j = (k - i) / n; if (i > 1 && j > 1 && i < n - 2 && j < n - 2) for (const d of ring) { const q = occ[k + d]; if (q === OCC.FREE || q === OCC.PARK || q === OCC.SAND || q === OCC.FARM) { o = q; break; } } } /* 路边的格子跟旁边的草地或沙地同色，不然会露出锯齿 */ oc[k] = o >= 1 && o <= 3 && urban((k % n) * CELL - HALF, Math.floor(k / n) * CELL - HALF) ? 6 : o; } this.oTex = tex(oc, THREE.RedFormat, THREE.UnsignedByteType, false);
     for (let b = 0; b < GRID; b++) for (let a = 0; a < GRID; a++) { let lo = 1e9, hi = -1e9; for (let j = 0; j <= 64; j += 4) for (let i = 0; i <= 64; i += 4) { const h = H[(b * 64 + j) * n + a * 64 + i]; lo = Math.min(lo, h); hi = Math.max(hi, h); } this.ranges[(b * GRID + a) * 2] = lo; this.ranges[(b * GRID + a) * 2 + 1] = hi; }
     this.u = { tH: { value: this.hTex }, tN: { value: this.nTex }, tO: { value: this.oTex } };
     const mat = lit({ roughness: 1 }, {

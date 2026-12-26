@@ -42,7 +42,7 @@ vec4 alb( float layer, vec2 uv ) { vec4 t = texture( uAlb, vec3( uv, layer ) ); 
 vec4 nor( float layer, vec2 uv ) { return texture( uNor, vec3( uv, layer ) ); }
 `;
 C.fog_pars_fragment = GLOBALS;
-C.fog_fragment = 'gl_FragColor.rgb = atmosFog( gl_FragColor.rgb, vWPos );';
+C.fog_fragment = '#ifdef CLEARGL\ngl_FragColor.rgb = max( atmosFog( gl_FragColor.rgb, vWPos ) - atmosFog( vec3( 0. ), vWPos ) * ( 1. - gl_FragColor.a ), 0. );\n#else\ngl_FragColor.rgb = atmosFog( gl_FragColor.rgb, vWPos );\n#endif';
 C.opaque_fragment = `#ifdef OPAQUE
 diffuseColor.a = 1.0 - gReflect;
 #endif
