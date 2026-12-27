@@ -244,6 +244,7 @@ class Pose:
         self.info = [round((y - lo) * k + sole, 3) for y in ys]
         w = lambda n, d=hd: self.warp(d[n][None])[0]
         T = {n: np.eye(4) for n in names}
+        self.hand = {}  # 每只手：腕、五指各三节的转轴位置和方向，游戏里弯手指用
         for sg, s in ((1, '.L'), (-1, '.R')):
             m = np.array([sg, 1, 1])
             S, E_, H = w('upperarm01' + s), w('lowerarm01' + s), w('wrist' + s)
@@ -268,6 +269,7 @@ class Pose:
             across, inward = g('finger5-1') - g('finger2-1'), Rh.T @ np.array([-sg, 0, 0.])  # 掌心朝大腿
             for f in range(1, 5):
                 T[f'metacarpal{f}' + s] = Mh
+            hx = [(W1, (Rh @ across), Rh @ (np.array([-sg, 0, 0.]) @ Rh))]
             for f in range(1, 6):
                 M = Mh
                 for q in range(1, 4):
@@ -281,8 +283,27 @@ class Pose:
                         B = B @ (np.eye(3) * .35 + arc(d, mid) * .65)
                         U, _, Vt = np.linalg.svd(B)
                         B = U @ Vt
+                    pw = (M @ np.append(p, 1))[:3]
+                    if f == 1:  # 拇指往掌心收，轴垂直于拇指和掌心方向
+                        dw = M[:3, :3] @ d
+                        ax = np.cross(dw, np.array([-sg, 0, 0.]))
+                    else:
+                        ax = M[:3, :3] @ a
+                    hx.append((pw, ax / np.linalg.norm(ax), None))
                     M = M @ at(B, p, p)
                     T[n + s] = M
+            f3 = g('finger3-3', tl)
+            fd = (T['finger3-3' + s] @ np.append(f3, 1))[:3] - W1
+            a = Rh @ (across if np.cross(across, g('finger3-1', tl) - g('finger3-1')) @ inward > 0 else -across)
+            hx[0] = (W1, a / np.linalg.norm(a), np.cross(a, fd) / np.linalg.norm(np.cross(a, fd)))
+            # 拇指：转轴垂直于它自己和“它到掌心”的方向，弯起来才会合到手指上
+            up = np.cross(hx[8][1], hx[8][0] - hx[7][0])
+            palm = hx[7][0] * .7 + hx[10][0] * .3 + up / np.linalg.norm(up) * .038
+            for j in range(3):
+                d_ = (hx[2][0] - hx[1][0]) if j == 0 else hx[3][0] - hx[2][0]
+                ax = np.cross(d_, palm - hx[1 + j][0])
+                hx[1 + j] = (hx[1 + j][0], ax / np.linalg.norm(ax), None)
+            self.hand[s] = hx
             H0, K0, A0 = w('upperleg01' + s), w('lowerleg01' + s), w('foot' + s)
             H1, K1, A1 = TO['H'] * m, TO['K'] * m, TO['A'] * m
             for ns, p, q, p1, q1 in ((('upperleg01', 'upperleg02'), H0, K0, H1, K1), (('lowerleg01', 'lowerleg02'), K0, A0, K1, A1)):
@@ -341,6 +362,21 @@ def group13():
             G[i, LFT if L else RFT] = 1
         else:
             G[i, HEAD] = 1
+    return G
+
+
+@lru_cache(None)
+def fingers():
+    """每根细骨头 → 16 列：五根手指各三节的累计权重（弯第一节时后两节跟着走），最后一列是整只手"""
+    names = rig()[0]
+    G = np.zeros((len(names), 16), F)
+    for i, n in enumerate(names):
+        k = n.split('.')[0]
+        if k.startswith('finger'):
+            f, q = int(k[6]) - 1, int(k[8])
+            G[i, f * 3:f * 3 + q] = 1
+        if k.startswith(('finger', 'metacarpal', 'wrist')):
+            G[i, 15] = 1
     return G
 
 

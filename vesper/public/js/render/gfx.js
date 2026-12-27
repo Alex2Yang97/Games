@@ -11,6 +11,7 @@ export const G = {
   uWet: { value: 0 }, uNight: { value: 0 }, uRain: { value: 0 }, uLampMap: { value: null }, uLampRect: { value: new THREE.Vector4(0, 0, 1 / 320, 1) }, uLampK: { value: 1 },
   uNoise: { value: null }, uAlb: { value: null }, uNor: { value: null }, uWind: { value: new THREE.Vector2(1, 0.4) }, uFlash: { value: 0 }, uAmb: { value: new THREE.Color(0, 0, 0) },
   uWt: { value: 0 }, uSea: { value: 0.6 }, uUnder: { value: 0 }, uDeepC: { value: new THREE.Color(0.01, 0.1, 0.12) },
+  uPbA: { value: null }, uPbB: { value: null }, uPbPA: { value: new THREE.Vector3() }, uPbPB: { value: new THREE.Vector3() }, uPbK: { value: 0 }, uPbOn: { value: 0 }, uPbW: { value: 0 }, // 街景倒影：旧、新两张和各自的位置，过渡到哪了，能不能用，是不是正在画它
   uCloud: { value: 0.3 }, uRmN: { value: 0 }, uRmA: { value: Array.from({ length: 4 }, () => new THREE.Vector4()) }, uRmB: { value: Array.from({ length: 4 }, () => new THREE.Vector4()) }, uRmC: { value: Array.from({ length: 4 }, () => new THREE.Vector4()) }, // 附近的室内：中心与朝向、半宽半深与上下高度、灯光颜色
 };
 // 云的覆盖和投在地上的影子，天上和地上用同一套
@@ -33,11 +34,11 @@ worldPosition = modelMatrix * worldPosition;`;
 C.fog_vertex = 'vWPos = worldPosition.xyz;';
 // 水下的光：越远越蓝，往上看亮、往下看暗，阳光穿过波浪聚成一道道光柱
 export const DEEP = `vec3 deepFog( vec3 col, vec3 r ) { float d = length( r ); vec3 v = r / max( d, 1e-3 ), c = uDeepC * exp( min( cameraPosition.y, 0. ) * .035 ) * mix( .3, 1.75, smoothstep( -.75, .95, v.y ) );
-  float L = min( d, 34. ), s = 0.; vec2 sl = uSunDir.xz / max( uSunDir.y, .25 ); float j = fract( 52.98 * fract( dot( gl_FragCoord.xy, vec2( .0671, .00584 ) ) ) ); for ( int i = 0; i < 5; i ++ ) { float t = L * ( float( i ) + j ) / 5.; vec3 q = cameraPosition + v * t; if ( q.y > 0. ) break; vec2 p = q.xz - sl * q.y; float a = texture2D( uNoise, p * .023 + uTime * .006 ).a, b = texture2D( uNoise, p * .029 - uTime * .005 + .4 ).a; s += pow( max( 1. - abs( a - b ) * 2.6, 0. ), 7. ) * exp( q.y * .06 ); }
+  float L = min( d, 34. ), s = 0.; vec2 sl = uSunDir.xz / max( uSunDir.y, .25 ); float j = fract( 52.98 * fract( dot( gl_FragCoord.xy, vec2( .0671, .00584 ) ) ) ); for ( int i = 0; i < 5; i ++ ) { float t = L * ( float( i ) + j ) / 5.; vec3 q = cameraPosition + v * t; vec2 p = q.xz - sl * q.y; float a = texture2D( uNoise, p * .023 + uTime * .006 ).a, b = texture2D( uNoise, p * .029 - uTime * .005 + .4 ).a; s += pow( max( 1. - abs( a - b ) * 2.6, 0. ), 7. ) * exp( min( q.y, 0. ) * .06 ) * step( q.y, 0. ); }
   c += vec3( .25, .85, .8 ) * uDeepC.g * s * .2 * L * .06 * ( .5 + 1.6 * pow( max( dot( v, uSunDir ), 0. ), 3. ) ); return mix( c, col * exp( - d * vec3( .1, .026, .02 ) ), exp( - d * .034 ) ); }`;
 export const GLOBALS = CLOUDS + /* glsl */`
 varying vec3 vWPos;
-uniform float uWet, uNight, uRain, uLampK, uFlash, uUnder; uniform vec3 uDeepC;
+uniform float uWet, uNight, uRain, uLampK, uFlash, uUnder, uPbW; uniform vec3 uDeepC;
 uniform int uRmN; uniform vec4 uRmA[ 4 ], uRmB[ 4 ], uRmC[ 4 ];
 uniform vec3 uSunCol, uFogCol, uFogSun, uFogK, uAmb;
 uniform vec4 uLampRect;
@@ -57,15 +58,32 @@ vec3 lampLight( vec3 wp, vec3 n ) {
 }
 /* 在不在室内：天光挡在外面，换成天花板上一排排灯 */
 float gIn = 0.; vec3 gRl = vec3( 0. );
-float roomSun( vec3 p ) { for ( int i = 0; i < 4; i ++ ) { if ( i >= uRmN ) break; vec4 a = uRmA[ i ], b = uRmB[ i ]; vec2 d = p.xz - a.xy, q = vec2( d.x * a.z - d.y * a.w, d.x * a.w + d.y * a.z ); if ( abs( q.x ) < b.x && q.y > - b.y && q.y < b.y - .1 && p.y > b.z - .1 && p.y < b.w + .05 ) return smoothstep( .3, .42, b.w - p.y ) * ( 1. - smoothstep( 4.5, 6., b.y - q.y ) ); } return 1.; } // 太阳只能从窗户照进来，够不到天花板和最里面
-void indoor( vec3 p, vec3 n ) { for ( int i = 0; i < 4; i ++ ) { if ( i >= uRmN ) break; vec4 a = uRmA[ i ], b = uRmB[ i ], c = uRmC[ i ]; vec2 d = p.xz - a.xy, q = vec2( d.x * a.z - d.y * a.w, d.x * a.w + d.y * a.z ); if ( abs( q.x ) < b.x && abs( q.y ) < b.y && p.y > b.z - .3 && p.y < b.w + .05 ) { gIn = smoothstep( 0., 1.6, b.y - q.y ); vec2 l = ( floor( q / 2.8 ) + .5 ) * 2.8 - q; vec3 v = vec3( l.x, b.w - .25 - p.y, l.y ); vec3 nl = vec3( n.x * a.z - n.z * a.w, n.y, n.x * a.w + n.z * a.z ); if ( nl.z < - .5 && q.y < b.y - .1 ) gIn = max( gIn, .82 ); float r2 = dot( v, v ); gRl = c.rgb * ( .42 + .22 * n.y + 1.9 * max( dot( nl, v ) / sqrt( r2 ), 0. ) / ( 1. + r2 * .42 ) ); return; } } }
+// 这两段每种材质都会用到：循环固定四次、不中途跳出（苹果显卡上带跳转的循环会拖慢整个着色器）
+float roomIn( int i, vec3 p, vec2 q, vec4 b, float y0 ) { return step( float( i ) + .5, float( uRmN ) ) * step( abs( q.x ), b.x ) * step( abs( q.y ), b.y ) * step( b.z - y0, p.y ) * step( p.y, b.w + .05 ); }
+float roomSun( vec3 p ) { float s = 1.; if ( uRmN > 0 ) for ( int i = 0; i < 4; i ++ ) { vec4 a = uRmA[ i ], b = uRmB[ i ]; vec2 d = p.xz - a.xy, q = vec2( d.x * a.z - d.y * a.w, d.x * a.w + d.y * a.z ); s = mix( s, smoothstep( .3, .42, b.w - p.y ) * ( 1. - smoothstep( 4.5, 6., b.y - q.y ) ), roomIn( i, p, q, b, .1 ) * step( q.y, b.y - .1 ) ); } return s; } // 太阳只能从窗户照进来，够不到天花板和最里面
+void indoor( vec3 p, vec3 n ) { if ( uRmN > 0 ) for ( int i = 0; i < 4; i ++ ) { vec4 a = uRmA[ i ], b = uRmB[ i ]; vec2 d = p.xz - a.xy, q = vec2( d.x * a.z - d.y * a.w, d.x * a.w + d.y * a.z ), l = ( floor( q / 2.8 ) + .5 ) * 2.8 - q; float k = roomIn( i, p, q, b, .3 );
+  vec3 v = vec3( l.x, b.w - .25 - p.y, l.y ), nl = vec3( n.x * a.z - n.z * a.w, n.y, n.x * a.w + n.z * a.z ); float g = max( smoothstep( 0., 1.6, b.y - q.y ), .82 * step( nl.z, - .5 ) * step( q.y, b.y - .1 ) ), r2 = max( dot( v, v ), 1e-3 );
+  gIn = mix( gIn, g, k ); gRl = mix( gRl, uRmC[ i ].rgb * ( .42 + .22 * n.y + 1.9 * max( dot( nl, v ) / sqrt( r2 ), 0. ) / ( 1. + r2 * .42 ) ), k ); } }
+#ifdef PROBE
+uniform highp samplerCube uPbA, uPbB; uniform vec3 uPbPA, uPbPB; uniform float uPbK, uPbOn;
+vec3 pbTap( highp samplerCube T, vec3 c, vec3 p, vec3 r, float lod ) { vec3 o = p - c, d = normalize( o + r * 14. ); float b = dot( o, r ), oo = dot( o, o ), own = 0.; /* 沿反射方向走到存下的距离处，迭代两次就够准，第三次只看照到的是不是自己。距离为负的是路上的车：离得太近就是车自己，不能照见自己 */
+  for ( int i = 0; i < 3; i ++ ) { float a = textureLod( T, d, i < 2 ? 1. : 0. ).a, R = abs( a ); own = a < 0. && distance( d * R, o ) < 5.5 ? 1. : 0.; if ( R < 1.5 || own > .5 ) R = 4000.; R = max( R, sqrt( oo ) * 1.02 + .3 ); if ( i < 2 ) d = normalize( o + r * ( sqrt( max( b * b - oo + R * R, 0. ) ) - b ) ); }
+  return min( textureLod( T, own > .5 ? r : d, own > .5 ? max( lod, 4.5 ) : lod ).rgb, vec3( 24. ) ); }
+float pbFade( vec3 p ) { return uPbOn * smoothstep( 80., 45., distance( p, uPbPB ) ); }
+vec3 probe( vec3 p, vec3 r, float rough ) { float lod = rough * ( 1.7 - .7 * rough ) * 7.; if ( rough > .28 ) return min( mix( textureLod( uPbA, r, lod ).rgb, textureLod( uPbB, r, lod ).rgb, uPbK ), vec3( 24. ) ); /* 糊成一片的反射用不着修正视差 */ return mix( pbTap( uPbA, uPbPA, p, r, lod ), pbTap( uPbB, uPbPB, p, r, lod ), uPbK ); }
+#endif
 vec4 alb( float layer, vec2 uv ) { vec4 t = texture( uAlb, vec3( uv, layer ) ); t.rgb *= t.rgb; return t; }
 vec4 nor( float layer, vec2 uv ) { return texture( uNor, vec3( uv, layer ) ); }
 `;
 C.fog_pars_fragment = GLOBALS;
 C.fog_fragment = '#ifdef CLEARGL\ngl_FragColor.rgb = max( atmosFog( gl_FragColor.rgb, vWPos ) - atmosFog( vec3( 0. ), vWPos ) * ( 1. - gl_FragColor.a ), 0. );\n#else\ngl_FragColor.rgb = uUnder > .5 ? deepFog( gl_FragColor.rgb, vWPos - cameraPosition ) : atmosFog( gl_FragColor.rgb, vWPos );\n#ifdef SEA\nif ( uUnder < .5 ) { vec3 sd = normalize( vWPos - cameraPosition ); gl_FragColor.rgb = mix( gl_FragColor.rgb, mix( uFogCol, uFogSun, pow( max( dot( sd, uSunDir ), 0. ), 8. ) ), smoothstep( 1500., 7500., length( vWPos - cameraPosition ) ) * .92 ); }\n#endif\n#endif';
 C.opaque_fragment = `#ifdef OPAQUE
-diffuseColor.a = 1.0 - gReflect;
+#ifdef CARPB
+#define PBS -
+#else
+#define PBS
+#endif
+diffuseColor.a = uPbW > .5 ? PBS max( 1.6, length( vWPos - cameraPosition ) ) : 1.0 - gReflect;
 #endif
 gl_FragColor = vec4( min( outgoingLight, vec3( 60. ) ), diffuseColor.a );`;
 { // 三个级联合成一盏太阳
@@ -86,6 +104,16 @@ gl_FragColor = vec4( min( outgoingLight, vec3( 60. ) ), diffuseColor.a );`;
   RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
 #endif
 ` + s.slice(b).replace('vec3 irradiance = getAmbientLightIrradiance( ambientLightColor );', 'vec3 irradiance = getAmbientLightIrradiance( ambientLightColor ) + uAmb;\n\t{ vec3 wnI = inverseTransformDirection( geometryNormal, viewMatrix ); if ( uRmN > 0 ) indoor( vWPos, wnI ); irradiance += lampLight( vWPos, wnI ); }');
+C.lights_fragment_maps += `
+#if defined( PROBE ) && defined( RE_IndirectSpecular )
+{ float pf = pbFade( vWPos ); if ( pf > 0. && uPbW < .5 ) {
+  if ( material.roughness < .5 ) { float rk = pf * smoothstep( .5, .36, material.roughness ); vec3 rv = inverseTransformDirection( reflect( - geometryViewDir, geometryNormal ), viewMatrix ); radiance = mix( radiance, probe( vWPos, rv, material.roughness ), rk ); }
+  #ifdef USE_CLEARCOAT
+  if ( material.clearcoat > .01 ) { vec3 rv = inverseTransformDirection( reflect( - geometryViewDir, geometryClearcoatNormal ), viewMatrix ); clearcoatRadiance = mix( clearcoatRadiance, probe( vWPos, rv, material.clearcoatRoughness ), pf ); }
+  #endif
+} }
+#endif
+`;
 C.lights_fragment_maps += '\n#if defined( RE_IndirectDiffuse )\nirradiance = irradiance * ( 1. - .94 * gIn ) + gRl * gIn * 3.14;\n#endif\n#if defined( RE_IndirectSpecular )\nradiance = mix( radiance, gRl * .5, gIn * .88 );\n#endif\n';
 }
 
@@ -233,11 +261,12 @@ void main() {
     if (q) { gl.endQuery(this.timer.TIME_ELAPSED_EXT); this.queries.push(q); }
     if (this.queries.length && gl.getQueryParameter(this.queries[0], gl.QUERY_RESULT_AVAILABLE)) { const o = this.queries.shift(); if (!gl.getParameter(this.timer.GPU_DISJOINT_EXT)) { const ms = gl.getQueryParameter(o, gl.QUERY_RESULT) / 1e6; this.gpuMs = this.gpuMs ? this.gpuMs * 0.9 + ms * 0.1 : ms; } gl.deleteQuery(o); }
   }
-  adapt(ms) { // ms：最近的平均帧间隔
-    if (this.locked || this.frame % 20) return; const target = this.targetMs || 16.7, g = this.gpuMs;
+  adapt(ms, raw = ms) { // ms：最近的平均帧间隔；raw：这一帧的
+    const target = this.targetMs || 16.7, g = this.gpuMs; this.late = (this.late || 0) * 0.985 + (raw > target * 1.5 && raw < 200 ? 0.015 : 0); if (this.locked || this.frame % 20) return; // late：最近一秒里迟到的帧占多少
+    // 平均值还好看，但隔几帧就迟到一次，人一样觉得卡：显卡确实忙的时候，迟到超过百分之四就降一点
     // 显卡空闲时会降频，计时偏大，不能单看它：按时出帧就慢慢加分辨率，超时马上退，并在 30 秒内不再试那么高
-    if (ms > target * 1.18 && (!g || g > target * 0.72)) { this.scale = Math.max(this.minScale, this.scale - 0.05); this.cap = this.scale; this.capAt = this.frame; }
-    else if (g && g < target * 0.62 || ms < target * 1.04 && this.frame % 60 === 0) { if (this.frame - (this.capAt ?? -1e9) > 1800) this.cap = this.maxScale; this.scale = Math.min(this.maxScale, this.cap ?? this.maxScale, this.scale + 0.02); }
+    if ((ms > target * 1.18 || this.late > 0.04) && (!g || g > target * 0.72)) { this.late = Math.min(this.late, 0.03); this.scale = Math.max(this.minScale, this.scale - 0.05); this.cap = this.scale; this.capAt = this.frame; }
+    else if (g && g < target * 0.62 || ms < target * 1.04 && this.late < 0.01 && this.frame % 60 === 0) { if (this.frame - (this.capAt ?? -1e9) > 1800) this.cap = this.maxScale; this.scale = Math.min(this.maxScale, this.cap ?? this.maxScale, this.scale + 0.02); }
   }
 }
 const halton = (i, b) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; };

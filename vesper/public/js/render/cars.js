@@ -24,7 +24,7 @@ if ( k == 0 ) { col = vC2.rgb * mix( .92, .62, pow( 1. - abs( dot( normalize( vN
   float dm = clamp( vSt.w, 0., .94 ), dt = texture2D( uNoise, vO.zy * .4 + vO.x * .2 ).r, lo = smoothstep( .5, .16, vO.y ) * .55 + ( 1. - vA ) * .35; col = mix( col, vec3( .1, .085, .07 ), smoothstep( .35, .8, dt ) * lo ); cR = mix( cR, .8, dm * dt ); col *= 1. - .5 * dm * smoothstep( .45, .7, dt );
   { vec2 sq = vec2( vO.z + vO.x * .8, vO.y ); float s1 = texture2D( uNoise, sq * vec2( .35, 4.7 ) ).r * .6 + texture2D( uNoise, sq * vec2( .9, 11. ) + .3 ).g * .4, sc = smoothstep( .25, .75, vCr ) * smoothstep( .56, .66, s1 ); col = mix( col, vec3( .2, .195, .19 ), sc * .7 ); col *= 1. - .3 * vCr * smoothstep( .3, .7, texture2D( uNoise, sq * .7 ).b ); cR = mix( cR, .6, sc ); cC *= 1. - sc; }
   { vec3 fp = vO * 420.; float fw = smoothstep( .9, .25, fwidth( fp.x ) + fwidth( fp.y ) + fwidth( fp.z ) ); vec3 fc = floor( fp ); float fh = fract( sin( dot( fc, vec3( 12.99, 78.23, 37.7 ) ) ) * 437.5 ); col *= 1. + ( fh - .5 ) * .5 * fw; cR += ( fh - .5 ) * .22 * fw; }
-  float tr = smoothstep( .345, .335, vO.y ) * step( -1., vPl.x ); col = mix( col, vec3( .018 ), tr ); cR = mix( cR, .62, tr ); cM *= 1. - tr; cC *= 1. - tr; }
+  }
 else if ( k == 4 ) totalEmissiveRadiance += vec3( 1., .93, .8 ) * vSt.x * 7. * ( 1. - burnt ) * step( vCr, .42 );
 else if ( k == 5 ) { vec2 lq = vec2( vO.x + vO.z * .7, vO.y ) * 42.; float led = smoothstep( .36, .2, length( fract( lq ) - .5 ) ), gd = .55 + .35 * step( .3, fract( vO.y * 34. ) ) + 1.1 * led; col *= gd; totalEmissiveRadiance += vec3( 1., .03, .015 ) * gd * ( vSt.x * .9 + vSt.y * 5. ) * ( 1. - burnt ) * step( vCr, .42 ); }
 else if ( k == 7 ) { col *= .7 + .6 * texture2D( uNoise, vO.zy * 3. ).r; }
@@ -45,15 +45,16 @@ function plateUV({ arr: { pos, mat } }) { // 车牌按前后两块各自铺满�
   for (const s of [1, -1]) { const I = [], b = [1e9, -1e9, 1e9, -1e9]; for (let i = 0; i < pos.a.length; i += 4) if (mat.a[i] === 8 && pos.a[i + 2] * s > 0) { I.push(i); b[0] = Math.min(b[0], pos.a[i]); b[1] = Math.max(b[1], pos.a[i]); b[2] = Math.min(b[2], pos.a[i + 1]); b[3] = Math.max(b[3], pos.a[i + 1]); }
     for (const i of I) { const u = (pos.a[i] - b[0]) / (b[1] - b[0] || 1); mat.a[i + 2] = (s > 0 ? u : 1 - u) * 255; mat.a[i + 3] = (pos.a[i + 1] - b[2]) / (b[3] - b[2] || 1) * 255; } }
 }
+const shine = (m) => { m.defines = { ...m.defines, PROBE: '', CARPB: '' }; return m; }; // 倒影里有真实街景
 const INST = ['iCol', 'iSt', 'iDent', 'iX'];
 export class CarView {
   constructor(gfx, models, cap = 90) {
     this.gfx = gfx; this.t = {}; this.all = []; this.colors = {};
     const parts = { vp: VP, vb: VB, fp: FP, fc: FC, fr: 'roughnessFactor = cR; metalnessFactor = cM;', fn: FN, fo: AO }, coat = (m) => { const old = m.onBeforeCompile; m.onBeforeCompile = (s) => { old(s); s.fragmentShader = s.fragmentShader.replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.clearcoat *= cC;'); }; return m; };
     this.rows = cap; this.dd = new Float32Array(8 * cap * 4); this.dt = new THREE.DataTexture(this.dd, 8, cap, THREE.RGBAFormat, THREE.FloatType); this.dt.needsUpdate = true; const u = { tD: { value: this.dt }, tG: { value: glyphs() } }; parts.u = u;
-    const mat = coat(lit({ roughness: 1, metalness: 1, clearcoat: 1, clearcoatRoughness: 0.03 }, parts)), dep = depthOf({ u, vp: VP, vb: VB });
+    const mat = coat(shine(lit({ roughness: 1, metalness: 1, clearcoat: 1, clearcoatRoughness: 0.03 }, parts))), dep = depthOf({ u, vp: VP, vb: VB });
     // 玻璃：只有反射和一层淡淡的色，斜看更亮
-    const gl = lit({ roughness: 0.03, metalness: 0, transparent: true, depthWrite: false }, { u, vp: VP, vb: VB, fp: FP + CRACK, fc: 'float burnt = step( .95, vSt.w ); cR = .03; diffuseColor = vec4( 0., 0., 0., mix( vK > 8. ? .06 : vON.z > .35 ? .46 : .74, .97, burnt ) ); if ( vGl > .05 ) { vec2 cp = ( abs( vON.x ) > .6 ? vO.zy : vO.xy ) * vec2( 1., 1.3 ); float sh = texture2D( uNoise, cp * .55 + vC2.xy ).r; if ( vGl > .55 && sh < vGl * .82 ) discard; vec2 c1 = crk( cp * 9. ), c2 = crk( cp * 23. ); float ck = max( smoothstep( .06, .0, c1.x ), smoothstep( .09, .0, c2.x ) * .6 ) * smoothstep( .75 - vGl, .95 - vGl, 1. - sh + .1 ); diffuseColor = mix( diffuseColor, vec4( vec3( .5 ), .8 ), ck * .8 ); cR = mix( .03, .5, ck ); }', fo: 'float fz = pow( 1. - saturate( dot( normal, geometryViewDir ) ), 4. ); diffuseColor.a = mix( diffuseColor.a, 1., fz * .8 ); reflectedLight.indirectSpecular *= mix( .5, 1., vA );' }); gl.blendSrc = THREE.OneFactor; gl.defines = { ...gl.defines, CLEARGL: '' };
+    const gl = lit({ roughness: 0.03, metalness: 0, transparent: true, depthWrite: false }, { u, vp: VP, vb: VB, fp: FP + CRACK, fc: 'float burnt = step( .95, vSt.w ); cR = .03; diffuseColor = vec4( 0., 0., 0., mix( vK > 8. ? .06 : vON.z > .35 ? .46 : .74, .97, burnt ) ); if ( vGl > .05 ) { vec2 cp = ( abs( vON.x ) > .6 ? vO.zy : vO.xy ) * vec2( 1., 1.3 ); float sh = texture2D( uNoise, cp * .55 + vC2.xy ).r; if ( vGl > .55 && sh < vGl * .82 ) discard; vec2 c1 = crk( cp * 9. ), c2 = crk( cp * 23. ); float ck = max( smoothstep( .06, .0, c1.x ), smoothstep( .09, .0, c2.x ) * .6 ) * smoothstep( .75 - vGl, .95 - vGl, 1. - sh + .1 ); diffuseColor = mix( diffuseColor, vec4( vec3( .5 ), .8 ), ck * .8 ); cR = mix( .03, .5, ck ); }', fo: 'float fz = pow( 1. - saturate( dot( normal, geometryViewDir ) ), 4. ); diffuseColor.a = mix( diffuseColor.a, 1., fz * .8 ); reflectedLight.indirectSpecular *= mix( .5, 1., vA );' }); gl.blendSrc = THREE.OneFactor; gl.defines = { ...gl.defines, CLEARGL: '', PROBE: '' };
     const mk = (geo, m, n, shadow) => { const g = geo, q = new THREE.InstancedMesh(g, m, n); q.instanceMatrix.setUsage(THREE.DynamicDrawUsage); q.customDepthMaterial = dep; q.castShadow = !!shadow; q.receiveShadow = true; q.frustumCulled = false; q.count = 0; gfx.scene.add(q); this.all.push(q); return q; };
     for (const k of CAR_MODELS) {
       plateUV(models[k]); const M = models[k], S = M.meta.seg, make = lods(M), small = k === 'rotor' || k === 'screw' || k === 'chute' || !!CARS[k]?.kind || (CARS[k] && !CARS[k].wb), wh = k.startsWith('wheel'), caps = wh ? [80, 160, cap * 4] : small ? [6, 12, 24] : [16, 40, cap];
@@ -63,7 +64,8 @@ export class CarView {
         else if (i === 1) { const far = S[2]; q.onBeforeShadow = (r, o, cm, sc) => { if (sc.right > 40) g.setDrawRange(far[0], far[1] + far[2]); }; q.onAfterShadow = () => g.setDrawRange(a, b + c); }
         return q;
       });
-      this.t[k] = { L, wheel: 'wheel' + (M.meta.wheel ?? 0) };
+      let pb = null; if (CARS[k] && !wh) { const [a, b, c] = S[2], g = make(a, b + c), n = 24; for (const x of INST) g.setAttribute(x, new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4).setUsage(THREE.DynamicDrawUsage)); pb = mk(g, mat, n, false); pb.userData.n = n; pb.layers.set(2); } // 只在街景倒影里出现的一份，粗模就够
+      this.t[k] = { L, pb, wheel: 'wheel' + (M.meta.wheel ?? 0) };
     }
   }
   color(hex) { return (this.colors[hex] ||= new THREE.Color(hex)); }
@@ -71,9 +73,12 @@ export class CarView {
   slot(key, lod) { const L = this.t[key].L; for (let i = lod; i < 3; i++) if (L[i].count < L[i].userData.n) return L[i]; return null; }
   // v: {type, lod, m(车身矩阵), color, head, brake, siren, dmg, dents[4], wheels:[矩阵]}
   add(v) {
-    const m = this.slot(v.type, v.lod); if (!m) return; const i = m.count++ * 4, g = m.geometry.attributes, c = this.color(v.color), C = CARS[v.type]; v.m.toArray(m.instanceMatrix.array, i * 4);
-    let a = g.iCol.array; a[i] = c.r; a[i + 1] = c.g; a[i + 2] = c.b; a[i + 3] = (C.police && C.wb ? 1 : C.taxi ? 2 : 0) + (v.plate ??= Math.random() * 0.4); a = g.iSt.array; a[i] = v.head; a[i + 1] = v.brake; a[i + 2] = v.siren; a[i + 3] = v.dmg; g.iDent.array.set(v.dents, i); { const X = g.iX.array; X[i] = C.wb ? C.L / 2 : 0; X[i + 1] = -1; X[i + 2] = v.glass || 0; X[i + 3] = C.W / 2; if (v.dm && v.hurt && this.nd < this.rows) { X[i + 1] = this.nd; this.dd.set(v.dm, this.nd++ * 32); } }
+    if (v.echo) { const q = this.t[v.type].pb; if (q && q.count < q.userData.n) this.put(q, v); } const m = this.slot(v.type, v.lod); if (!m) return; this.put(m, v);
     for (let n = 0; n < v.wheels.length; n++) { const q = v.wheels[n]; if (v.ty && v.ty[n] === 2) continue; const w = this.slot(this.t[v.type].wheel, v.lod); if (!w) break; const j = w.count++; q.toArray(w.instanceMatrix.array, j * 16); w.geometry.attributes.iSt.array[j * 4 + 3] = v.dmg >= 1 ? 1 : 0; const X = w.geometry.attributes.iX.array; X[j * 4] = 0; X[j * 4 + 1] = -1; X[j * 4 + 2] = 0; }
+  }
+  put(m, v) {
+    const i = m.count++ * 4, g = m.geometry.attributes, c = this.color(v.color), C = CARS[v.type]; v.m.toArray(m.instanceMatrix.array, i * 4);
+    let a = g.iCol.array; a[i] = c.r; a[i + 1] = c.g; a[i + 2] = c.b; a[i + 3] = (C.police && C.wb ? 1 : C.taxi ? 2 : 0) + (v.plate ??= Math.random() * 0.4); a = g.iSt.array; a[i] = v.head; a[i + 1] = v.brake; a[i + 2] = v.siren; a[i + 3] = v.dmg; g.iDent.array.set(v.dents, i); { const X = g.iX.array; X[i] = C.wb ? C.L / 2 : 0; X[i + 1] = -1; X[i + 2] = v.glass || 0; X[i + 3] = C.W / 2; if (v.dm && v.hurt && this.nd < this.rows) { X[i + 1] = this.nd; this.dd.set(v.dm, this.nd++ * 32); } }
   }
   rotor(m, lod) { const r = this.slot('rotor', lod); if (r) m.toArray(r.instanceMatrix.array, r.count++ * 16); }
   part(k, m, lod, col) { const r = this.slot(k, lod); if (!r) return; const j = r.count++, g = r.geometry.attributes, c = this.color(col || '#ffffff'); m.toArray(r.instanceMatrix.array, j * 16); g.iCol.array.set([c.r, c.g, c.b, 0], j * 4); g.iSt.array.set([0, 0, 0, 0], j * 4); g.iDent.array.fill(0, j * 4, j * 4 + 4); g.iX.array.set([0, -1, 0, 0], j * 4); }

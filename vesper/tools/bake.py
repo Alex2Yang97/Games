@@ -61,10 +61,15 @@ def car(key):
     pack(parts, key, {'wheel': cars.S[c.get('like') or key]['wheel']}, 0.0)
 
 
-JOBS = {'cars': (car, ['bean', 'adagio', 'swallow', 'comet', 'rhino', 'hauler', 'cube', 'patrol', 'cab', 'tram'] + [f'wheel{i}' for i in range(6)])}
+JOBS = {'cars': (car, ['bean', 'adagio', 'swallow', 'rhino', 'hauler', 'cube', 'patrol', 'cab', 'tram'] + [f'wheel{i}' for i in (0, 1, 2, 4, 5)])}
 try:
     import craft
     JOBS['craft'] = (craft.bake, craft.NAMES)
+except ImportError:
+    pass
+try:
+    import hero
+    JOBS['hero'] = (hero.bake, hero.NAMES)
 except ImportError:
     pass
 try:

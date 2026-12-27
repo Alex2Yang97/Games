@@ -71,7 +71,7 @@ if ( uRain > .05 && pud > .3 && dist < 40. ) { vec2 c = p * 2.6, i = floor( c );
 diffuseColor.rgb = col; gR = ro;`,
     fr: 'roughnessFactor = gR;', fn: 'vec3 gwn = inverseTransformDirection( normal, viewMatrix ); if ( gwn.y > .5 ) normal = normalize( ( viewMatrix * vec4( normalize( gwn + vec3( gD.x, 0., gD.y ) ), 0. ) ).xyz );',
   });
-  const out = []; for (const b of M.m.values()) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(b.P), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(b.N), 3)); g.setAttribute('aA', new THREE.BufferAttribute(new Float32Array(b.A), 4)); g.setAttribute('aB', new THREE.BufferAttribute(new Float32Array(b.B), 4)); g.setIndex(new THREE.BufferAttribute(new Uint32Array(b.I), 1)); const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.matrixAutoUpdate = false; if (b.cast) { m.castShadow = true; } gfx.scene.add(m); out.push(m); }
+  mat.defines = { ...mat.defines, PROBE: '' }; const out = []; for (const b of M.m.values()) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(b.P), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(b.N), 3)); g.setAttribute('aA', new THREE.BufferAttribute(new Float32Array(b.A), 4)); g.setAttribute('aB', new THREE.BufferAttribute(new Float32Array(b.B), 4)); g.setIndex(new THREE.BufferAttribute(new Uint32Array(b.I), 1)); const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.layers.enable(2); m.matrixAutoUpdate = false; if (b.cast) { m.castShadow = true; } gfx.scene.add(m); out.push(m); }
   return out;
 }
 function bridge(M, e, w) { // 双塔悬索桥
