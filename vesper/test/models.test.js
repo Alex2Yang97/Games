@@ -10,7 +10,9 @@ import { ROOM_MODELS } from '../public/js/render/rooms.js';
 import { T, roomNames } from '../public/js/render/tex.js';
 import { LIFE_MODELS } from '../public/js/render/life.js';
 import { TREE_MODELS } from '../public/js/render/nature.js';
-import { makeLook } from '../public/js/render/looks.js';
+import { makeLook, castLook, playerLook } from '../public/js/render/looks.js';
+import { HEADS, BODIES } from '../public/js/render/roster.js';
+import { OUTFITS } from '../public/js/sim/indoor.js';
 import { rng } from '../public/js/sim/rng.js';
 import { CARS } from '../public/js/sim/cars.js';
 
@@ -26,7 +28,9 @@ test('车的模型和碰撞用的尺寸对得上', () => {
 });
 test('人物的骨骼和分区编号有效，每种外观都有对应造型', () => {
   for (const k of PEOPLE_MODELS) { const a = M[k].arr.mat.a; for (let i = 0; i < a.length; i += 4) if (a[i] > 14 || (a[i + 2] & 15) > 12 || a[i + 2] >> 4 > 12) assert.fail(`${k} 顶点 ${i / 4}`); }
-  const r = rng(7); for (const kind of ['', '', '', 'cop', 'gang', 'player']) for (let i = 0; i < 60; i++) { const l = makeLook(r, kind); assert.ok(M['p_' + l.m], l.m); assert.equal(l.c.length, 6); for (const c of l.c) assert.ok(c.length === 3 && c.every(Number.isFinite), l.m); }
+  const r = rng(7), ok = (l, w) => { const h = M['p_h_' + l.hd], b = M['p_b_' + l.m]; assert.ok(h && b, `${w} ${l.hd}/${l.m}`); assert.equal(h.meta.sex, b.meta.sex, `${w} 头和身体性别不一致`); assert.equal(l.male, h.meta.sex); for (const c of [l.tone, l.hair, l.top, l.pant]) assert.ok(c === null || c.length === 3 && c.every(Number.isFinite), w); return l.hd + l.m; };
+  const seen = new Set(); for (let i = 0; i < 400; i++) seen.add(ok(makeLook(r, ''), '路人')); assert.ok(seen.size > 250, `路人的样子太少 ${seen.size}`); for (const k of ['cop', 'gang', 'player']) for (let i = 0; i < 60; i++) ok(makeLook(r, k), k);
+  for (const n of ['莫姨', '阿柴', '白鹭', '老鲸', '海叔', '小满', '老街坊', '苇伯', '林砚', '阿飞', '罗姐', '阿禾', '灰西装', '收账人']) ok(castLook(n), n); for (const f of OUTFITS) { assert.ok(BODIES.includes(f[2]), f[0]); ok(playerLook(f[2], 0, 1, f[6], f[7]), f[0]); }
 });
 test('街道设施和家具的材质表完整', () => { for (const k of [...PROP_MODELS, ...ROOM_MODELS, ...FIT_MODELS]) { const { mat, uv } = M[k].arr, T = M[k].meta.tab; for (let i = 0; i < mat.a.length; i += 4) if (mat.a[i] === 255 ? !uv || mat.a[i + 2] < 1 || mat.a[i + 2] > SHEETS || mat.a[i + 3] > 2 : T[mat.a[i]]?.length !== 7) assert.fail(`${k} 材质 ${mat.a[i]}`); } });
 test('树：两级细节的索引有效，越远越省，根在地面、高度对得上', () => {
@@ -35,8 +39,15 @@ test('树：两级细节的索引有效，越远越省，根在地面、高度�
     assert.ok(count[1] < count[0] * 0.4, `${k} ${count}`); const y = arr.wp0.a.filter((_, i) => i % 3 === 1), hi = y.reduce((a, b) => Math.max(a, b)), lo = y.reduce((a, b) => Math.min(a, b)); assert.ok(lo < 0.1 && hi > meta.h * 0.5 && hi < meta.h * 1.05, `${k} ${lo} ${hi}`);
   }
 });
-test('露出来的手和前臂只跟着手臂动', () => { for (const k of PEOPLE_MODELS) { if (/pistol|rifle/.test(k)) continue; const { pos, mat, wt } = M[k].arr, s = M[k].meta.scale; let n = 0, bad = 0; for (let i = 0; i < pos.a.length; i += 4) { const x = Math.abs(pos.a[i] * s), y = pos.a[i + 1] * s; if (x > 0.215 && y > 0.74 && y < 0.9 && mat.a[i] === 0) { n++; const w = mat.a[i + 3] / 255, v = wt.a[i + 1] / 255, arm = (b) => ([3, 4, 5, 6].includes(b) ? 1 : 0); if ((1 - w - v) * arm(mat.a[i + 2] & 15) + w * arm(mat.a[i + 2] >> 4) + v * arm(wt.a[i]) < 0.9) bad++; } } assert.ok(bad < n * 0.02, `${k} ${bad}/${n}`); } });
+test('露出来的手和前臂只跟着手臂动', () => { for (const k of PEOPLE_MODELS) { if (!k.startsWith('p_b_')) continue; const { pos, mat, wt } = M[k].arr, s = M[k].meta.scale; let n = 0, bad = 0; for (let i = 0; i < pos.a.length; i += 4) { const x = Math.abs(pos.a[i] * s), y = pos.a[i + 1] * s; if (x > 0.215 && y > 0.72 && y < 0.88 && mat.a[i] === 2) { n++; const w = mat.a[i + 3] / 255, v = wt.a[i + 1] / 255, arm = (b) => ([3, 4, 5, 6].includes(b) ? 1 : 0); if ((1 - w - v) * arm(mat.a[i + 2] & 15) + w * arm(mat.a[i + 2] >> 4) + v * arm(wt.a[i]) < 0.9) bad++; } } assert.ok(bad < n * 0.02, `${k} ${bad}/${n}`); } });
+test('人物：每个头和身体的压缩贴图都在，逐级缩小，头和身体的脖子接得上', () => {
+  const at = new URL('../public/cast/', import.meta.url).pathname, need = new Set([...HEADS.map((h) => 'h_' + h[0]), ...BODIES.map((k) => 'b_' + k), 'gear']), size = {};
+  assert.deepEqual(fs.readdirSync(at).filter((f) => f.endsWith('.bin')).map((f) => f.slice(0, -4)).sort(), [...need].sort());
+  for (const k of need) { const b = fs.readFileSync(at + k + '.bin'), n = b.readUInt32LE(0), h = JSON.parse(b.subarray(4, 4 + n)); if (k[0] === 'h') assert.equal('o' in h, !!(HEADS.find((q) => 'h_' + q[0] === k)[1] & 1), k); for (const m in h) { const id = (k[0] === 'b' ? 'b' : 'h') + m, s = h[m].b + h[m].m.map((q) => q[0]).join(); size[id] ||= s; assert.equal(s, size[id], `${k} ${m} 尺寸不一致`); const [bw] = h[m].b.split('x').map(Number); for (const [w, hh, o, l] of h[m].m) { assert.equal(l, Math.ceil(w / bw) * Math.ceil(hh / bw) * 16); assert.ok(4 + n + o + l <= b.length); } assert.ok(fs.existsSync(`${at}lo/${k}_${m}.webp`), k + m); } }
+  // 脖子续进领口：每个头最低要到锁骨以下，且最低处只跟着胸口动
+  for (const [k, f] of HEADS) { if (k === 'ma18') continue; const { pos, mat, wt } = M['p_h_' + k].arr, s = M['p_h_' + k].meta.scale; let lo = 9, at2 = 0; for (let i = 0; i < pos.a.length; i += 4) if (mat.a[i] === 0 && pos.a[i + 1] * s < lo) { lo = pos.a[i + 1] * s; at2 = i; } assert.ok(lo < 1.46, `${k} ${lo}`); assert.ok((mat.a[at2 + 2] & 15) === 1, k + f); }
+});
 test('贴图齐全：人物、地面、扫描件和枝叶都在，没有多余的文件', () => {
-  const need = [...PEOPLE_MODELS.filter((k) => !/pistol|rifle/.test(k)), ...Object.values(T).map((i) => 's_' + i), ...Array.from({ length: SHEETS }, (_, i) => 'x_' + i)].flatMap((k) => [k + '_a.webp', k + '_b.webp']).concat(roomNames.flat().flatMap((k) => [k + '_a.webp', k + '_d.webp']));
+  const need = [...Object.values(T).map((i) => 's_' + i), ...Array.from({ length: SHEETS }, (_, i) => 'x_' + i)].flatMap((k) => [k + '_a.webp', k + '_b.webp']).concat(roomNames.flat().flatMap((k) => [k + '_a.webp', k + '_d.webp']));
   assert.deepEqual(fs.readdirSync(new URL('../public/textures/', import.meta.url)).filter((f) => f.endsWith('.webp')).sort(), [...need, ...['oak', 'palm', 'meadow'].map((k) => `leaf_${k}.webp`), ...TREE_MODELS.flatMap((k) => [k + '_c.webp', k + '_n.webp'])].sort());
 });

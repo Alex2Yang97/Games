@@ -62,11 +62,12 @@
 ## 开发
 `npm test` 会检查每条路的路面、所有车辆、三维模型、警察、存档、双语和服务器，试一遍街头玩法、室内、电梯、走路动作、飞行、潜水和手机，还会让机器人把主线和十个支线都打一遍。只跑部分任务可以用 `ONLY=s4,s5 node --test test/missions.test.js`。建筑、地形和声音在游戏载入时由代码生成。`public/js/sim` 是模拟层，不依赖浏览器；`public/js/render` 负责画面；`public/js/game` 是输入、镜头、声音和菜单。
 
-模型由 `tools/` 里的 Python 脚本用 Blender 生成，每个有三级细节。动物、一部分家具和除「彗尾」以外的车辆是原创，超跑「彗尾」改自 Khronos 的 Car Concept（CC BY 4.0）；人物以 MakeHuman 的人体、衣服和头发为底；地面墙面材质、整棵的树、草和野花，以及长椅、消防栓、沙发、油桶等扫描件来自 Poly Haven。橱窗和窗户后面的房间用更多扫描家具布景，再渲染成带深度的图。除「彗尾」外，这些素材都是公有领域（CC0），清单见 [CREDITS.md](CREDITS.md)。成品已经放在 `public/models`（69 MB）和 `public/textures`（73 MB），只有改模型时才需要 Blender，游戏运行时不下载任何东西。重新生成时用 Python 3.13 环境，第二条命令会把原始素材（约 1.7 GB）下载到 `tools/.assets`：
+模型由 `tools/` 里的 Python 脚本用 Blender 生成，每个有三级细节。动物、一部分家具、小车、皮卡、面包车、电车、老摩托、船和飞机是原创；彗尾、慢板、燕尾 GT、犀甲、出租车、警车和黄蜂改自 CC BY 4.0 的模型，人物改自微软的 Rocketbox 人物库（MIT）；地面墙面材质、整棵的树、草和野花，以及长椅、消防栓、沙发、油桶等扫描件来自 Poly Haven。橱窗和窗户后面的房间用更多扫描家具布景，再渲染成带深度的图。Poly Haven 的素材都是公有领域（CC0）。全部清单和必须保留的署名见 [CREDITS.md](CREDITS.md)。成品已经放在 `public/models`（132 MB）、`public/cast`（334 MB，人物的皮肤和衣服）和 `public/textures`（61 MB），只有改模型时才需要 Blender，游戏运行时不下载任何东西。重新生成时用 Python 3.13 环境，并装好 [astcenc](https://github.com/ARM-software/astc-encoder)；两条 fetch 命令会把原始素材（约 1.6 GB，人物和车辆另下载约 5.5 GB、存下来约 1.5 GB）下载到 `tools/.assets`：
 
 ```bash
 pip install bpy==5.2.6 numpy pillow scipy
 python tools/fetch.py
+python tools/fetch_cast.py
 python tools/bake.py all
 python tools/surf.py
 python tools/leaf.py
@@ -74,4 +75,4 @@ python tools/trees.py
 python tools/rooms.py
 ```
 
-也可以只重做一组或一个模型，例如 `python tools/bake.py cars adagio`。分组有 `cars`、`hero`（彗尾）、`craft`、`ride`、`people`、`life`、`furn`、`props` 和 `scan`（Poly Haven 的扫描件）。
+也可以只重做一组或一个模型，例如 `python tools/bake.py auto adagio`。分组有 `cars`、`auto`（改自现成模型的汽车和摩托车）、`hero`（彗尾）、`craft`、`ride`、`people`、`life`、`furn`、`props` 和 `scan`（Poly Haven 的扫描件）。

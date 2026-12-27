@@ -1,21 +1,21 @@
-// 人物：造型由 tools/people.py 预先雕好（脸、手、头发、衣褶），带骨骼权重和三级细节。骨骼矩阵和颜色写进一张贴图，同一造型的人一次画完。
+// 人物：头和身体分开（tools/cast.py 从 Microsoft Rocketbox 的扫描级人物整理），任意搭配，带骨骼权重、表情和三级细节。骨骼矩阵和颜色写进一张贴图，同一个头或同一身衣服一次画完。
 import * as THREE from 'three';
 import { lit, depthOf } from './gfx.js';
 import { lods } from './models.js';
-import { loadLayers } from './tex.js';
+import { loadCast, OPS } from './skins.js';
+import { HEADS, BODIES } from './roster.js';
 import { lerp } from '../sim/rng.js';
 import { REST } from '../sim/ragdoll.js';
 import { face, hands, sway, NE } from './act.js';
 
-export const PEOPLE_MODELS = ['player', 'cop', 'gang', 'm1', 'm2', 'm3', 'm4', 'f1', 'f2', 'f3', 'f4', 'mo', 'chai', 'egret', 'whale', 'pistol', 'rifle'].map((k) => 'p_' + k);
+export const PEOPLE_MODELS = [...HEADS.map((h) => 'p_h_' + h[0]), ...BODIES.map((k) => 'p_b_' + k), 'p_pistol', 'p_rifle'], loadSkins = loadCast;
 export const B = { HIP: 0, CHEST: 1, HEAD: 2, LUA: 3, LFA: 4, RUA: 5, RFA: 6, LTH: 7, LSH: 8, LFT: 9, RTH: 10, RSH: 11, RFT: 12 };
 const NB = 13, FX = NB * 3 + 8, TW = FX + 11; // 后 11 个：表情和目光 4、两只手 5、衣摆和头发 2。
-// 每行：骨骼 39 个像素 + 6 种颜色（肤、发、上衣、裤子、鞋、配色）+ 皮肤（年纪、雀斑、红润、出油）+ 图集层号
-const AGE = { player: 0.28, cop: 0.45, gang: 0.35, m1: 0.1, m2: 0.8, m3: 0.55, m4: 0.35, f1: 0.12, f2: 0.2, f3: 0.3, f4: 0.15, mo: 1, chai: 0.2, egret: 0.5, whale: 1 };
+// 每行：骨骼 39 个像素 + 6 种颜色（脸、发、上衣、裤子、鞋、身上皮肤；最后一位是改色的程度）+ 皮肤（空、雀斑、红润、出油）+ 图集层号（身体、头、发片）
 // 关节在站立姿势下的位置（身高 1.78）。人物面朝 +Z，左手在 +X
 const J = [[0, 0.95, 0], [0, 1.1, 0], [0, 1.5, 0.005], [0.18, 1.39, -0.01], [0.235, 1.14, -0.02], [-0.18, 1.39, -0.01], [-0.235, 1.14, -0.02], [0.092, 0.92, 0], [0.1, 0.5, 0.01], [0.1, 0.085, -0.02], [-0.092, 0.92, 0], [-0.1, 0.5, 0.01], [-0.1, 0.085, -0.02]].map((a) => new THREE.Vector3(...a));
 const PAR = [-1, 0, 1, 1, 3, 1, 5, 0, 7, 8, 0, 10, 11];
-const VP = `attribute vec4 aM, aW, aH; attribute vec2 aU, aE; attribute float aI; uniform highp sampler2D tB, tMo, tHd; uniform float uTime; varying vec3 vRest, vRn; varying vec3 vRg; varying vec2 vTx; flat varying vec3 vPc; flat varying float vMale, vLay; flat varying vec3 vSk, vHr; flat varying vec3 vFace; flat varying vec4 vAge;
+const VP = `attribute vec4 aM, aW, aH; attribute vec2 aU, aE; attribute float aI; uniform highp sampler2D tB, tHd; uniform highp isampler2D tMo; uniform float uTime; varying vec3 vRest; varying vec3 vRg; varying vec2 vTx; flat varying vec4 vPc; flat varying vec4 vL; flat varying vec3 vBs, vFace; flat varying vec4 vAge;
 mat4 bone( float b ) { int x = int( b + .5 ) * 3, y = int( aI + .5 ); vec4 a = texelFetch( tB, ivec2( x, y ), 0 ), c = texelFetch( tB, ivec2( x + 1, y ), 0 ), d = texelFetch( tB, ivec2( x + 2, y ), 0 ); return transpose( mat4( a, c, d, vec4( 0., 0., 0., 1. ) ) ); }
 mat4 skin() { float b1 = floor( aM.z / 16. ), w = aM.w / 255., v = aW.y / 255.; mat4 m = bone( aM.z - b1 * 16. ); if ( w > 0. ) m = m * ( 1. - w - v ) + bone( b1 ) * w; if ( v > 0. ) m += bone( aW.x ) * v; return m; }
 vec4 per( int k ) { return texelFetch( tB, ivec2( ${NB * 3} + k, int( aI + .5 ) ), 0 ); }
@@ -23,75 +23,84 @@ vec4 per( int k ) { return texelFetch( tB, ivec2( ${NB * 3} + k, int( aI + .5 ) 
 float hp( int k ) { return texelFetch( tB, ivec2( ${FX + 4} + k / 4, int( aI + .5 ) ), 0 )[ k % 4 ]; }
 vec3 gFd, gFn; mat3 gHr;
 /* 表情：十四组位移和法线变化按权重相加 */
-void morph() { gFd = gFn = vec3( 0. ); if ( aE.x < .5 ) return; int s = int( aE.x - .5 ) * ${NE * 2}; vec4 w; for ( int k = 0; k < ${NE}; k ++ ) { if ( k % 4 == 0 ) w = per( 8 + k / 4 ); float q = w[ k % 4 ]; int o = s + k * 2; gFd += q * texelFetch( tMo, ivec2( o % 2048, o / 2048 ), 0 ).xyz; o ++; gFn += q * texelFetch( tMo, ivec2( o % 2048, o / 2048 ), 0 ).xyz; } gFd *= .05; }
+void morph() { gFd = gFn = vec3( 0. ); if ( aE.x < .5 ) return; int s = int( aE.x - .5 ) * ${NE * 2}; vec4 w; for ( int k = 0; k < ${NE}; k ++ ) { if ( k % 4 == 0 ) w = per( 8 + k / 4 ); float q = w[ k % 4 ]; int o = s + k * 2; if ( abs( q ) < .003 ) continue; gFd += q * vec3( texelFetch( tMo, ivec2( o % 2048, o / 2048 ), 0 ).xyz ); o ++; gFn += q * vec3( texelFetch( tMo, ivec2( o % 2048, o / 2048 ), 0 ).xyz ); } gFd *= .05 / 32767.; gFn /= 32767.; }
 mat3 turn( vec3 a, float t ) { float s = sin( t ), c = cos( t ), k = 1. - c; return mat3( a.x * a.x * k + c, a.x * a.y * k + a.z * s, a.x * a.z * k - a.y * s, a.x * a.y * k - a.z * s, a.y * a.y * k + c, a.y * a.z * k + a.x * s, a.x * a.z * k + a.y * s, a.y * a.z * k - a.x * s, a.z * a.z * k + c ); }
+/* 眼球绕自己的中心转 */
+void look( inout vec3 p, inout vec3 n ) { if ( abs( aM.x - 5. ) > .5 ) return; vec4 f = per( 11 ); vec3 c = texelFetch( tHd, ivec2( 37, int( per( 7 ).x + .5 ) ), 0 ).xyz; c.x *= sign( p.x ); mat3 T = turn( vec3( 0., 1., 0. ), f.z * .30 ) * turn( vec3( 1., 0., 0. ), - f.w * .20 ); p = c + T * ( p - c ); n = T * n; }
 /* 手：从指尖往回，三节手指、手腕、前臂依次转。弯多少在 CPU 那边算好 */
 void hand( inout vec3 p, inout mat3 R ) { R = mat3( 1. ); float b0 = aM.z - floor( aM.z / 16. ) * 16.; if ( b0 != 4. && b0 != 6. ) return; int row = int( texelFetch( tB, ivec2( ${NB * 3 + 7}, int( aI + .5 ) ), 0 ).x + .5 ); bool rt = p.x < 0.; int sd = rt ? 1 : 0, h0 = sd * 10, tx = sd * 34; float y0 = p.y;
   if ( aH.x > .5 ) { int f = int( aH.x + .5 ) - ( rt ? 6 : 1 ); vec3 c = aH.yzw / 255.; float q = f == 0 ? 0. : hp( h0 + f - 1 ), sp = hp( h0 + 6 );
     if ( c.x > .004 ) for ( int j = 2; j >= 0; j -- ) { float w = c[ j ]; int t = tx + 4 + ( f * 3 + j ) * 2; vec3 pv = texelFetch( tHd, ivec2( t, row ), 0 ).xyz, ax = texelFetch( tHd, ivec2( t + 1, row ), 0 ).xyz; float an = f == 0 ? ( j == 0 ? hp( h0 + 4 ) : hp( h0 + 5 ) * ( j == 1 ? 1. : 1.2 ) ) : q * ( j == 0 ? .95 : j == 1 ? 1.2 : .8 ); mat3 T = turn( ax, an * w ); if ( j == 0 && f > 0 ) T = turn( texelFetch( tHd, ivec2( tx + 2, row ), 0 ).xyz, ( float( f ) - 2.5 ) * sp * w * .12 ) * T; p = pv + T * ( p - pv ); R = T * R; }
     if ( aE.y > .004 ) { vec3 pv = texelFetch( tHd, ivec2( tx, row ), 0 ).xyz; mat3 T = turn( texelFetch( tHd, ivec2( tx + 1, row ), 0 ).xyz, hp( h0 + 7 ) * aE.y ) * turn( texelFetch( tHd, ivec2( tx + 2, row ), 0 ).xyz, hp( h0 + 8 ) * aE.y ); p = pv + T * ( p - pv ); R = T * R; } }
   float tw = hp( h0 + 9 ) * smoothstep( 1.12, .92, y0 ); if ( abs( tw ) > .004 ) { vec3 e = vec3( rt ? -.235 : .235, 1.14, -.02 ), w = vec3( rt ? -.252 : .252, .905, .004 ); mat3 T = turn( normalize( e - w ), tw ); p = w + T * ( p - w ); R = T * R; } }
+/* 坐下时裙子贴着大腿，不再是站着时那个筒 */
+float seated() { return smoothstep( .35, .9, 1. - max( ( bone( 7. ) * vec4( 0., 1., 0., 0. ) ).y, ( bone( 10. ) * vec4( 0., 1., 0., 0. ) ).y ) ); }
+void drape( inout vec3 p ) { float s = aW.w; if ( s < 3. || s > 127.5 || p.y > .88 || p.y < .3 ) return; float k = seated() * smoothstep( .88, .76, p.y ); if ( k < .01 ) return; float ax = abs( p.x ), mid = smoothstep( .07, .0, ax ); p.z = mix( p.z, clamp( p.z * .8, -.072 + .02 * mid, .078 - .022 * mid ), k ); p.x = mix( p.x, clamp( p.x, -.172, .172 ), k ); p.y += k * .05 * smoothstep( .8, .45, p.y ); }
 /* 裙子和下摆被腿顶开：沿布料自己的法线推到腿的胶囊外面 */
 float push( vec3 p, vec3 n, vec3 a, vec3 b, float r0, float r1, float f0 ) { vec3 ab = b - a; float l = dot( ab, ab ), h = dot( p - a, ab ) / l; if ( h < f0 || h > 1.12 ) return 0.; float r = mix( r0, r1, clamp( h, 0., 1. ) ); vec3 d = p - a - ab * h, m = n - ab * dot( n, ab ) / l; float ml = length( m ); if ( ml < .2 ) return 0.; m /= ml; float dn = dot( d, m ), q = dn * dn - dot( d, d ) + r * r; if ( q <= 0. ) return 0.; return clamp( sqrt( q ) - dn, 0., .4 ) * smoothstep( 0., r * r * .2, q ) * smoothstep( f0, f0 + .2, h ) * smoothstep( 1.12, 1., h ); }
-void legs( inout vec3 p, vec3 n ) { float s = aW.w; if ( s < 3. || s > 127.5 || position.y < .44 || position.y > .99 || abs( position.x ) > .22 ) return; float t = 0.; vec3 lr = texelFetch( tHd, ivec2( 3, int( per( 7 ).x + .5 ) ), 0 ).xyz + .014; for ( int i = 0; i < 2; i ++ ) { float x = i == 0 ? 1. : -1.; mat4 A = bone( i == 0 ? 7. : 10. ), B = bone( i == 0 ? 8. : 11. ); vec3 k = ( A * vec4( .1 * x, .5, .01, 1. ) ).xyz; t = max( t, push( p, n, ( A * vec4( .092 * x, .9, 0., 1. ) ).xyz, k, lr.x + ( lr.x - lr.y ) * .45, lr.y, .02 ) ); t = max( t, push( p, n, k, ( B * vec4( .1 * x, .16, -.01, 1. ) ).xyz, lr.y, lr.z, -.05 ) ); } t = min( t, mix( .26, .045, smoothstep( .66, .84, position.y ) ) ) * smoothstep( .8, .5, abs( normal.y ) ); p += n * t * smoothstep( 3., 14., s ); }
+void legs( inout vec3 p, vec3 n ) { float s = aW.w; if ( s < 3. || s > 127.5 || position.y < .44 || position.y > .99 || abs( position.x ) > .22 ) return; float t = 0.; vec3 lr = texelFetch( tHd, ivec2( 3, int( per( 7 ).x + .5 ) ), 0 ).xyz + .014; float st = 1. - seated(); if ( st < .01 ) return; for ( int i = 0; i < 2; i ++ ) { float x = i == 0 ? 1. : -1.; mat4 A = bone( i == 0 ? 7. : 10. ), B = bone( i == 0 ? 8. : 11. ); vec3 k = ( A * vec4( .1 * x, .5, .01, 1. ) ).xyz; t = max( t, push( p, n, ( A * vec4( .092 * x, .9, 0., 1. ) ).xyz, k, lr.x + ( lr.x - lr.y ) * .45, lr.y, .02 ) ); t = max( t, push( p, n, k, ( B * vec4( .1 * x, .16, -.01, 1. ) ).xyz, lr.y, lr.z, -.05 ) ); } t = min( t, mix( .26, .045, smoothstep( .66, .84, position.y ) ) ) * smoothstep( .8, .5, abs( normal.y ) ); p += n * t * smoothstep( 3., 14., s ) * st; }
 /* 衣摆和头发：整体偏移由弹簧算，再加一点风吹的抖动 */
 vec3 flow( vec3 p, vec3 n ) { float s = aW.w; if ( s < .5 ) return vec3( 0. ); bool hr = s > 127.5; float w = ( hr ? s - 128. : s ) / 127.; vec4 f = per( hr ? 18 : 17 ); float ph = position.x * 9. + position.z * 7. + position.y * ( hr ? 11. : 5. ), fl = sin( uTime * 7.3 + ph + aI * 2.1 ) * .6 + sin( uTime * 12.1 + ph * 1.9 ) * .4; vec3 o = f.xyz * w; float k = dot( o, n ); if ( k < 0. ) o -= n * k * ( hr ? .8 : .6 ); o.y += dot( f.xz, f.xz ) * w * 1.6; return o + n * fl * f.w * w * w + vec3( f.z, 0., - f.x ) * fl * .12 * w; }
 #endif`;
 // LV：0 近处全套；1 中等，没有表情；2 远处，只有骨骼
-const VN = `vec3 hq = position; mat4 bm = skin(); vRn = normal;
+const VN = `vec3 hq = position; mat4 bm = skin();
 #if LV == 0
-morph(); hq += gFd; objectNormal += gFn;
+morph(); hq += gFd; objectNormal += gFn; look( hq, objectNormal );
 #endif
 #if LV < 2
-hand( hq, gHr ); objectNormal = gHr * objectNormal;
+drape( hq ); hand( hq, gHr ); objectNormal = gHr * objectNormal;
 #endif
 objectNormal = normalize( mat3( bm ) * objectNormal );`;
-const VB = (sh) => `${sh ? 'vec3 hq = position;\n#if LV < 2\nmat3 hr; hand( hq, hr );\n#endif\nmat4 bm = skin(); vec3 wn = mat3( bm ) * normal; hq -= normal * .012;' : 'vec3 wn = objectNormal;'} transformed = ( bm * vec4( hq, 1. ) ).xyz;
+const VB = (sh) => `${sh ? 'vec3 hq = position;\n#if LV < 2\nmat3 hr; drape( hq ); hand( hq, hr );\n#endif\nmat4 bm = skin(); vec3 wn = mat3( bm ) * normal; hq -= normal * .012;' : 'vec3 wn = objectNormal;'} transformed = ( bm * vec4( hq, 1. ) ).xyz;
 #if LV < 2
 transformed += flow( transformed, wn ); legs( transformed, wn );
 #endif
-vRg = vec3( aM.x, aM.y / 255., aW.z / 255. ); vTx = aU; vRest = position;
-int rg = int( aM.x + .5 ), ci = rg < 5 ? rg : rg == 7 ? 5 : -1; vec4 ct = per( max( ci, 0 ) ), c0 = per( 0 ); vMale = c0.a; vSk = c0.rgb; vHr = per( 1 ).rgb; vAge = per( 6 ); vLay = per( 7 ).x; { vec4 f2 = per( 10 ), f3 = per( 11 ); vFace = vec3( f2.z + f2.x * .5, f3.z, f3.w ); }
-vPc = ci >= 0 ? ct.rgb : rg == 6 ? vec3( .018, .017, .017 ) : rg == 8 ? vec3( .42, .42, .43 ) : rg == 9 ? vec3( .62, .6, .55 ) : rg == 10 ? vec3( .72, .46, .14 ) : rg == 11 ? vec3( .014, .017, .021 ) : rg == 13 ? vec3( .58, .53, .43 ) : rg == 14 ? vec3( .22, .055, .05 ) : vec3( .01 );`;
-const FC = `int pr = int( vRg.x + .5 ); vec3 pc = vPc, vr = vRest; float ax = abs( vr.x ), px = fwidth( vr.y ) + fwidth( ax ) + fwidth( vr.z ), pAo = vRg.y; pR = .82; pMt = 0.; pBump = 0.; pSss = 0.; pHr = 0.; pDh = vec2( 0. ); pNm = vec2( 0. ); vec2 tx = dFdx( vTx ), ty = dFdy( vTx );
-if ( pr == 0 ) { // 皮肤照片按平均肤色归一，再乘上这个人的肤色
-  vec4 s = textureGrad( tSk, vec3( vTx, vLay ), tx, ty ); vec3 q = min( s.rgb * s.rgb * 2.5, vec3( 1.55 ) ); float n1 = texture2D( uNoise, vr.xy * 3.1 + vr.z * 2.3 ).g, n3 = texture2D( uNoise, vr.xy * 61. + vr.z * 43. ).b, near = smoothstep( .0030, .0005, px ), lp = smoothstep( .16, .42, q.r - q.g ) * step( 1.55, vr.y ) * step( .05, vr.z ) * smoothstep( .036, .028, ax );
-  pc *= mix( vec3( 1. ), q, .92 ); pc *= 1. + ( n1 - .5 ) * vec3( .08, .16, .16 ) * vAge.z; pc = mix( pc, pc * vec3( 1.04, .74, .74 ), lp * ( 1. - min( vMale, 1. ) ) * ( .25 + .75 * vAge.w ) );
-  if ( vr.y > 1.52 && vr.z > .02 ) { float fr = smoothstep( .02, .06, vr.z ); pc = mix( pc, pc * vec3( .74, .58, .46 ), smoothstep( .62, .70, n3 ) * vAge.y * fr * smoothstep( .035, .008, abs( vr.y - 1.64 ) ) * near );
-    float bd = smoothstep( 1.622, 1.598, vr.y - max( ax - .028, 0. ) * 1.15 ) * smoothstep( 1.535, 1.56, vr.y ) * fr * ( 1. - lp ) * step( 1.5, vMale ); pc = mix( pc, pc * vec3( .60, .60, .64 ), bd * ( .25 + .5 * texture2D( uNoise, vr.xy * 38. + vr.z * 21. ).g ) );
-    pR = mix( .50, .40 - .07 * vAge.w, smoothstep( .05, .015, ax ) ); } else pR = .55;
-  pR = mix( pR + ( .5 - s.a ) * .25 * near, .34, lp ); pc = mix( pc, vHr * .5 + pc * .12, smoothstep( .35, 1., vRg.z ) * .85 ); pR = mix( pR, .6, vRg.z ); pSss = 1. - vRg.z;
-  pDh = vec2( textureGrad( tSk, vec3( vTx + tx, vLay ), tx, ty ).a, textureGrad( tSk, vec3( vTx + ty, vLay ), tx, ty ).a ) - s.a; pDh *= .0014 * near; float po = texture2D( uNoise, vr.xy * 31.7 + vr.z * vec2( 27.1, 19.3 ) ).b + .5 * texture2D( uNoise, vr.yx * 53.3 + vr.z * vec2( 41.7, 33.1 ) ).g; pBump = po * .00011 * smoothstep( .0010, .0002, px ) * step( 1.5, vr.y ); pR += ( po - .75 ) * .10 * near; }
-else if ( pr == 1 || pr == 12 ) { // 发片、眉毛、睫毛、胡子：透明边
-  vec4 s = textureGrad( tSk, vec3( vTx, vLay ), tx, ty ); float l = s.r * s.r * 2.5, a = s.a * ( 1. + .35 * smoothstep( .001, .006, px ) ); bool bw = vTx.x > .578 && vTx.y > .4557 && vTx.y < .497; diffuseColor.a = bw || pr == 12 ? clamp( a * 1.25, 0., 1. ) : clamp( ( a - .36 ) / max( fwidth( a ), .30 ) + .5, 0., 1. ); if ( diffuseColor.a < .02 ) discard;
-  if ( pr == 12 ) { pc = vec3( .012, .009, .008 ); pR = .6; } else { pc *= bw ? .42 : .26 + .56 * l; pR = .50 - .08 * clamp( l - 1., -1., 1. ); pHr = bw ? 0. : 1.; pAo *= .55 + .45 * min( l, 1. ); } }
-else if ( pr == 5 ) { vec2 e = ( vTx - .5 ) * .04; vec2 ge = e - vec2( vFace.y * .0040, vFace.z * .0032 - abs( vFace.y ) * .0004 ); float d = length( ge ), ir = smoothstep( .0060, .0054, d ), pu = smoothstep( .0024, .0019, d ), an = atan( ge.y, ge.x ), lg = dot( vSk, vec3( .3, .5, .2 ) ), ks = fract( vAge.w * 7.3 ); vec3 ic = ( lg > .42 && ks > .55 ? ks > .8 ? vec3( .075, .11, .11 ) : vec3( .075, .075, .036 ) : mix( vec3( .030, .014, .008 ), vec3( .062, .031, .013 ), ks ) ) * ( .65 + .8 * texture2D( uNoise, vec2( an * .9, d * 22. ) ).r + .5 * smoothstep( .0046, .0026, d ) ) * ( 1. + .9 * smoothstep( .001, -.004, ge.y ) );
-  vec3 wt = vec3( .52, .485, .455 ) * ( 1. - .35 * smoothstep( .006, .0118, length( e ) ) ); wt = mix( wt, vec3( .46, .19, .16 ), smoothstep( .0080, .0120, length( e ) ) * .4 + smoothstep( .56, .68, texture2D( uNoise, vec2( an * 1.7, length( e ) * 30. ) ).b ) * smoothstep( .006, .011, length( e ) ) * .25 ); pc = mix( wt, ic, ir ); pc = mix( pc, vec3( .006 ), pu ); pc *= 1. - .55 * smoothstep( .0052, .0062, d ) * smoothstep( .0072, .0060, d ); pc *= mix( .45, 1., smoothstep( .0068, .0025, e.y ) ); pR = .05; pAo = mix( pAo, 1., .5 ); }
-else { // 衣服：图集里是法线、明暗、遮蔽，颜色按人换
-  vec4 s = textureGrad( tCl, vec3( vTx, vLay ), tx, ty ); float l = s.b * s.b * 2.5; pNm = vec2( s.r - .5, .5 - s.g ) * 2.; pNm *= step( .02, dot( pNm, pNm ) * 40. ); pc *= mix( 1., l, .92 ); pAo *= mix( .5, 1., s.a );
-  if ( pr == 2 || pr == 3 || pr == 7 ) { float wv = smoothstep( .0011, .0002, px ); vec2 q = vec2( atan( vr.x, vr.z ) * .16, vr.y ) * ( pr == 3 ? 2100. : 1700. ); float tw = pr == 3 ? sin( q.x + q.y * 1.4 ) : sin( q.x ) * sin( q.y ); pc *= 1. + .07 * tw * wv; pBump = tw * .00004 * wv; pR = .88; }
-  else if ( pr == 4 ) pR = clamp( .52 - .12 * ( l - 1. ), .3, .7 ); else if ( pr == 6 ) pR = .5; else if ( pr == 8 ) { pR = .3; pMt = 1.; } else if ( pr == 10 ) { pR = .25; pMt = 1.; } else if ( pr == 11 ) pR = .7; else if ( pr == 13 ) { pR = .2; pc *= .35 + .65 * smoothstep( .02, .12, vFace.x ); } else if ( pr == 14 ) { pR = .3; pc *= .5; } }
+vRg = vec3( aM.x, aM.y / 255., 0. ); vTx = aU; vRest = position;
+int rg = int( aM.x + .5 ), ci = rg == 0 || rg == 5 ? 0 : rg < 5 ? rg : -1; vL = per( 7 ); vPc = ci >= 0 ? per( ci ) : rg == 6 ? vec4( .018, .017, .017, 0. ) : rg == 8 ? vec4( .42, .42, .43, 0. ) : vec4( 1., 1., 1., 0. ); vBs = per( rg == 0 ? 1 : 5 ).rgb; if ( rg == 0 ) vPc.a = per( 1 ).a; vAge = per( 6 ); { vec4 f2 = per( 10 ), f3 = per( 11 ); vFace = vec3( f2.z + f2.x * .5, f3.z, f3.w ); }`;
+const FC = `int pr = int( vRg.x + .5 ); vec3 pc = vPc.rgb, vr = vRest; float ax = abs( vr.x ), px = fwidth( vr.y ) + fwidth( ax ) + fwidth( vr.z ), pAo = vRg.y, dy = vPc.a, sp = 0.; pR = .82; pMt = 0.; pBump = 0.; pSss = 0.; pHr = 0.; pNm = vec2( 0. ); vec2 tx = dFdx( vTx ), ty = dFdy( vTx ); const vec3 LM = vec3( .3, .5, .2 );
+if ( pr == 0 || pr == 13 || pr == 5 || pr == 7 ) { // 头：照片贴图，透明度里是头发的范围；随身物件在最后一层
+  float ly = pr == 7 ? G_L : vL.y; vec4 s = textureGrad( tHc, vec3( vTx, ly ), tx, ty ), n = textureGrad( tHn, vec3( vTx, ly ), tx, ty ); sp = n.b; if ( pr != 5 ) pNm = ( n.rg - .50196 ) * 2.;
+  if ( pr == 0 ) { float near = smoothstep( .0030, .0005, px ), hm = s.a, face = step( 1.5, vr.y ), lp = smoothstep( .10, .26, sp ) * face * step( .05, vr.z ) * smoothstep( .036, .028, ax ), n1 = texture2D( uNoise, vr.xy * 3.1 + vr.z * 2.3 ).g;
+    vec3 q = s.rgb * pc; q *= 1. + ( n1 - .5 ) * vec3( .06, .13, .13 ) * vAge.z * ( 1. - hm ); q = mix( q, q * vec3( .78, .62, .50 ), smoothstep( .62, .70, texture2D( uNoise, vr.xy * 61. + vr.z * 43. ).b ) * vAge.y * smoothstep( .035, .008, abs( vr.y - 1.64 ) ) * near * ( 1. - hm ) * step( .03, vr.z ) );
+    float bd = vAge.x * smoothstep( 1.622, 1.598, vr.y - max( ax - .028, 0. ) * 1.15 ) * smoothstep( 1.535, 1.56, vr.y ) * smoothstep( .02, .06, vr.z ) * ( 1. - lp ); q = mix( q, q * vec3( .60, .60, .64 ), bd * ( .25 + .5 * texture2D( uNoise, vr.xy * 38. + vr.z * 21. ).g ) );
+    float po = texture2D( uNoise, vr.xy * 31.7 + vr.z * vec2( 27.1, 19.3 ) ).b + .5 * texture2D( uNoise, vr.yx * 53.3 + vr.z * vec2( 41.7, 33.1 ) ).g; pBump = po * .00010 * smoothstep( .0010, .0002, px ) * face * ( 1. - hm );
+    pR = mix( .53, .42 - .07 * vAge.w, smoothstep( .05, .015, ax ) * face ) + ( po - .75 ) * .10 * near - sp * .25; pR = mix( pR, .36, lp ); pR = mix( pR, .56, hm ); pc = mix( mix( vec3( dot( q, LM ) ), q, .80 ), mix( s.rgb, vBs * strand( dot( s.rgb, LM ) ), dy ), hm ); pSss = 1. - hm; }
+  else if ( pr == 5 ) { pc = s.rgb * .92; pR = .06; pAo = mix( pAo, 1., .4 ); }
+  else if ( pr == 13 ) { pc = s.rgb * ( .30 + .70 * smoothstep( .02, .12, vFace.x ) ); pR = .28; }
+  else { pc = s.rgb; pR = clamp( .72 - sp * .9, .12, .9 ); } }
+else if ( pr == 1 || pr == 12 ) { // 发片和睫毛：透明边
+  vec4 s = textureGrad( tOp, vec3( vTx, vL.z ), tx, ty ); float a = s.a * ( 1. + .35 * smoothstep( .001, .006, px ) ); diffuseColor.a = pr == 12 ? clamp( a * 1.3, 0., 1. ) : clamp( ( a - .40 ) / max( fwidth( a ), .30 ) + .5, 0., 1. ); if ( diffuseColor.a < .02 ) discard;
+  if ( pr == 12 ) { pc = s.rgb * .5; pR = .6; } else { float l = dot( s.rgb, LM ); pc = mix( s.rgb, pc * strand( l ), dy ); pR = .48; pHr = 1.; pAo *= .55 + .45 * min( pAo * 1.6, 1. ); } }
+else if ( pr < 5 ) { // 身上：照片贴图，透明度里是皮肤的范围，其余是布料。换色只换主料，明显更亮的内搭、条纹、纽扣留着原色
+  vec4 s = textureGrad( tBc, vec3( vTx, vL.x ), tx, ty ), n = textureGrad( tBn, vec3( vTx, vL.x ), tx, ty ); sp = n.b; pNm = ( n.rg - .50196 ) * 2.; float sk = smoothstep( .1, .8, s.a ), l = dot( s.rgb, LM ), dk = step( .0001, dy ) * smoothstep( 4., 2.2, l / max( dy, .0001 ) ); vec3 c = mix( s.rgb, pc * l, dk );
+  if ( pr < 4 ) { float wv = smoothstep( .0011, .0002, px ) * ( 1. - sk ); vec2 q = vec2( atan( vr.x, vr.z ) * .16, vr.y ) * ( pr == 3 ? 2100. : 1700. ); float tw = pr == 3 ? sin( q.x + q.y * 1.4 ) : sin( q.x ) * sin( q.y ); c *= 1. + .06 * tw * wv; pBump = tw * .00003 * wv; pR = clamp( .90 - sp * 1.1, .35, .95 ); } else pR = clamp( .60 - sp * .9, .22, .8 );
+  vec3 q = s.rgb * vBs; pc = mix( c, mix( vec3( dot( q, LM ) ), q, .80 ), sk ); pR = mix( pR, .54 - sp * .2, sk ); pSss = sk; }
+else if ( pr == 6 ) pR = .5; else { pR = .3; pMt = 1.; }
 diffuseColor.rgb = pc;`;
 const FN = `{ vec3 dx = dFdx( - vViewPosition ), dy = dFdy( - vViewPosition ); if ( pHr > .5 ) normal = normalize( vNormal );
 if ( pNm != vec2( 0. ) ) { vec3 q1 = cross( dy, normal ), q0 = cross( normal, dx ); vec2 s0 = dFdx( vTx ), s1 = dFdy( vTx ); vec3 T = q1 * s0.x + q0 * s1.x, B = q1 * s0.y + q0 * s1.y; float dt = max( dot( T, T ), dot( B, B ) ), sc = dt == 0. ? 0. : inversesqrt( dt ); normal = normalize( T * pNm.x * sc + B * pNm.y * sc + normal ); }
-vec2 dh = pDh + ( pBump != 0. ? vec2( dFdx( pBump ), dFdy( pBump ) ) : vec2( 0. ) ); if ( dh != vec2( 0. ) ) { vec3 r1 = cross( dy, normal ), r2 = cross( normal, dx ); float dt = dot( dx, r1 ); vec3 gr = sign( dt ) * ( dh.x * r1 + dh.y * r2 ); normal = normalize( abs( dt ) * normal - gr ); } }`;
+vec2 dh = pBump != 0. ? vec2( dFdx( pBump ), dFdy( pBump ) ) : vec2( 0. ); if ( dh != vec2( 0. ) ) { vec3 r1 = cross( dy, normal ), r2 = cross( normal, dx ); float dt = dot( dx, r1 ); vec3 gr = sign( dt ) * ( dh.x * r1 + dh.y * r2 ); normal = normalize( abs( dt ) * normal - gr ); } }`;
 const FO = 'float ao = mix( .15, 1., pAo ); reflectedLight.indirectDiffuse *= ao; reflectedLight.indirectSpecular *= ao * ao; reflectedLight.directDiffuse *= mix( .45, 1., pAo ); if ( pSss > .01 ) { vec3 kD = diffuseColor.rgb; reflectedLight.directDiffuse = mix( reflectedLight.directDiffuse, pow( reflectedLight.directDiffuse / max( kD, vec3( .001 ) ), vec3( .82, .97, 1. ) ) * kD, pSss ); reflectedLight.indirectDiffuse += pSss * kD * vec3( .5, .16, .08 ) * dot( reflectedLight.directDiffuse, vec3( .1 ) ); } if ( pHr > .5 ) reflectedLight.directSpecular *= .55 * pAo;';
-// 每个角色两张图集，载入时用显卡拼进纹理数组
-const TEX = PEOPLE_MODELS.slice(0, -2), LAYER = Object.fromEntries(TEX.map((k, i) => [k.slice(2), i]));
-export const loadSkins = (r) => loadLayers(r, TEX, 1024, 1536);
-// 所有人的表情位移拼进一张浮点贴图，手的关节位置另一张
+const HI = Object.fromEntries(HEADS.map((h, i) => [h[0], i])), BI = Object.fromEntries(BODIES.map((k, i) => [k, i])), OI = Object.fromEntries(OPS.map((k, i) => [k, i]));
+// 所有头的表情位移拼进一张整数贴图，手的关节位置、腿的粗细和眼球中心另一张
 function faces(models) {
-  let n = 0; for (const k of TEX) { models[k].face = n; n += models[k].arr.mi.a.length; } const H = Math.ceil(n * NE * 2 / 2048), d = new Uint16Array(2048 * H * 4); let o = 0; for (const k of TEX) { const { md } = models[k].arr; for (let i = 0; i < md.a.length; i += 3, o += 4) for (let j = 0; j < 3; j++) d[o + j] = THREE.DataUtils.toHalfFloat(md.a[i + j] / 32767); md.a = null; }
-  const t = new THREE.DataTexture(d, 2048, H, THREE.RGBAFormat, THREE.HalfFloatType); t.needsUpdate = true; return t;
+  let n = 0; for (const [k] of HEADS) { const m = models['p_h_' + k]; m.face = n; n += m.arr.mi.a.length; } const H = Math.ceil(n * NE * 2 / 2048), d = new Int16Array(2048 * H * 4); for (const [k] of HEADS) { const m = models['p_h_' + k]; d.set(m.arr.md.a, m.face * NE * 8); m.arr.md.a = null; }
+  const t = new THREE.DataTexture(d, 2048, H, THREE.RGBAIntegerFormat, THREE.ShortType); t.internalFormat = 'RGBA16I'; t.needsUpdate = true; return t;
 }
-function rigs(models) { // 每行一个人；左手 34 格、右手 34 格：腕的位置和两根轴，再是 15 节手指的位置和轴
-  const W = 68, d = new Float32Array(W * TEX.length * 4); TEX.forEach((k, r) => { const h = models[k].meta.hand; for (let s = 0; s < 2; s++) { let o = (r * W + s * 34) * 4; const put = (v) => { d.set(v, o); o += 4; }; h[s * 16].forEach(put); d.set(models[k].meta.leg, o); o += 4; for (let i = 1; i < 16; i++) h[s * 16 + i].forEach(put); } });
-  const t = new THREE.DataTexture(d, W, TEX.length, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true; return t;
+function rigs(models) { // 每行一身衣服；左手 34 格、右手 34 格：腕的位置和两根轴，再是 15 节手指的位置和轴
+  const W = 68, d = new Float32Array(W * BODIES.length * 4), eye = [0, 1].map((s) => models['p_h_' + HEADS.find((h) => models['p_h_' + h[0]].meta.sex === s)[0]].meta.eye); BODIES.forEach((k, r) => { const { hand: h, leg, sex } = models['p_b_' + k].meta; for (let s = 0; s < 2; s++) { let o = (r * W + s * 34) * 4; const put = (v) => { d.set(v, o); o += 4; }; h[s * 16].forEach(put); d.set(s ? eye[sex] : leg, o); o += 4; for (let i = 1; i < 16; i++) h[s * 16 + i].forEach(put); } });
+  const t = new THREE.DataTexture(d, W, BODIES.length, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true; return t;
+}
+// 一套搭配要写进贴图的颜色：把想要的颜色换算成“照片颜色乘多少”
+const lum = (c) => c[0] * 0.3 + c[1] * 0.5 + c[2] * 0.2, cap = (v, a, b) => Math.max(a, Math.min(b, v));
+export function tint(L, H, B) { // H、B 是头和身体的模型信息
+  const o = new Float32Array(32), t = L.tone || [1, 1, 1], put = (i, c, a = 0) => { o[i * 4] = c[0]; o[i * 4 + 1] = c[1]; o[i * 4 + 2] = c[2]; o[i * 4 + 3] = a; }, dye = (i, c, m) => { if (c && m) { const l = lum(m); put(i, c.map((v) => v / l), l); } else put(i, [1, 1, 1]); };
+  put(0, t); if (L.hair && H.hair > 0) put(1, L.hair, 1); else put(1, [1, 1, 1]); dye(2, L.top, B.top); dye(3, L.pant, B.pant); dye(4, L.shoe, B.shoe); put(5, H.skin.map((v, i) => cap(v * t[i] / Math.max(B.skin[i], 0.01), 0.12, 2.2))); o[28] = BI[L.m]; o[29] = HI[L.hd]; o[30] = OI[L.hd] ?? 0; o[31] = Math.max(H.hair, 0.002); return o;
 }
 export class People {
   constructor(gfx, models, cap = 140) { // models.skins 是 loadSkins() 的结果
-    this.cap = cap; this.data = new Float32Array(TW * cap * 4); this.tex = new THREE.DataTexture(this.data, TW, cap, THREE.RGBAFormat, THREE.FloatType); this.tex.needsUpdate = true; const u = { tB: { value: this.tex }, tMo: { value: faces(models) }, tHd: { value: rigs(models) }, tSk: { value: models.skins[0] }, tCl: { value: models.skins[1] } }; this.all = []; this.t = {}; this.full = [10, 40]; /* 最细和中等细节各最多多少人 */
-    const lv = (m, n) => { m.defines = { ...m.defines, LV: n }; return m; }, mat = [0, 1, 2].map((n) => lv(lit({ roughness: 1, metalness: 1, side: THREE.DoubleSide, alphaToCoverage: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.ZeroFactor, blendEquationAlpha: THREE.MaxEquation }, { u, vp: VP, vn: VN, vb: VB(false), fp: 'uniform mediump sampler2DArray tSk, tCl; varying vec3 vRest, vRn; varying vec3 vRg; varying vec2 vTx; flat varying vec3 vPc, vSk, vHr; flat varying vec3 vFace; flat varying vec4 vAge; flat varying float vMale, vLay; float pR, pMt, pBump, pSss, pHr; vec2 pDh, pNm;', fc: FC, fr: 'roughnessFactor = mix( pR, pR * .6, uWet ); metalnessFactor = pMt;', fn: FN, fo: FO }), n)), dep = [1, 2].map((n) => lv(depthOf({ u, vp: VP, vb: VB(true) }), n));
+    this.cap = cap; this.data = new Float32Array(TW * cap * 4); this.tex = new THREE.DataTexture(this.data, TW, cap, THREE.RGBAFormat, THREE.FloatType); this.tex.needsUpdate = true; const u = { tB: { value: this.tex }, tMo: { value: faces(models) }, tHd: { value: rigs(models) }, tHc: { value: models.skins.hc }, tHn: { value: models.skins.hn }, tBc: { value: models.skins.bc }, tBn: { value: models.skins.bn }, tOp: { value: models.skins.op } }; this.models = models; this.all = []; this.t = {}; this.full = [10, 40]; /* 最细和中等细节各最多多少人 */
+    const lv = (m, n) => { m.defines = { ...m.defines, LV: n }; return m; }, mat = [0, 1, 2].map((n) => lv(lit({ roughness: 1, metalness: 1, side: THREE.DoubleSide, alphaToCoverage: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.ZeroFactor, blendEquationAlpha: THREE.MaxEquation }, { u, vp: VP, vn: VN, vb: VB(false), fp: `#define G_L ${HEADS.length}.\nuniform mediump sampler2DArray tHc, tHn, tBc, tBn, tOp; varying vec3 vRest; varying vec3 vRg; varying vec2 vTx; flat varying vec4 vPc; flat varying vec4 vL; flat varying vec3 vBs, vFace; flat varying vec4 vAge; float pR, pMt, pBump, pSss, pHr; vec2 pNm; float strand( float l ) { return pow( clamp( l / vL.w, 0., 9. ), .68 ) * .8; }`, fc: FC, fr: 'roughnessFactor = mix( pR, pR * .6, uWet ); metalnessFactor = pMt;', fn: FN, fo: FO }), n)), dep = [1, 2].map((n) => lv(depthOf({ u, vp: VP, vb: VB(true) }), n));
     for (const k of PEOPLE_MODELS) { const M = models[k], S = M.meta.seg, make = lods(M, { face: M.face || 0 }); this.t[k] = S.map(([a, b], i) => {
       const f = make(a, b), g = new THREE.InstancedBufferGeometry(); for (const n in f.attributes) g.setAttribute(n, f.attributes[n]); g.setIndex(f.index); g.setDrawRange(a, b); const at = new THREE.InstancedBufferAttribute(new Float32Array(cap), 1).setUsage(THREE.DynamicDrawUsage); g.setAttribute('aI', at); g.instanceCount = 0;
       const m = new THREE.Mesh(g, mat[i]); m.customDepthMaterial = dep[i >> 1]; m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.userData.at = at; if (i < 2) { const near = S[1], far = S[2]; m.onBeforeShadow = (r, o, cm, sc) => { const s = sc.right < 40 ? near : far; g.setDrawRange(s[0], s[1]); }; m.onAfterShadow = () => g.setDrawRange(a, b); } gfx.scene.add(m); this.all.push(m); return m; }); }
@@ -101,8 +110,8 @@ export class People {
   end() { for (const m of this.all) { const n = m.geometry.instanceCount, a = m.userData.at; m.visible = n > 0; if (n) { a.clearUpdateRanges(); a.addUpdateRange(0, n); a.needsUpdate = true; } } if (this.n) this.tex.needsUpdate = true; }
   add(a, lod = 0) { // a: 见 pose()；lod 0 近 1 中 2 远
     if (this.n >= this.cap) return; const id = this.n++, row = id * TW * 4, d = this.data, M = this.mats; pose(M, a); for (let i = 0; i < NB; i++) { const e = M[i].elements, o = row + i * 12; d[o] = e[0]; d[o + 1] = e[4]; d[o + 2] = e[8]; d[o + 3] = e[12]; d[o + 4] = e[1]; d[o + 5] = e[5]; d[o + 6] = e[9]; d[o + 7] = e[13]; d[o + 8] = e[2]; d[o + 9] = e[6]; d[o + 10] = e[10]; d[o + 11] = e[14]; }
-    const L = a.look, o = row + NB * 12; for (let i = 0; i < 6; i++) { const c = L.c[i]; d[o + i * 4] = c[0]; d[o + i * 4 + 1] = c[1]; d[o + i * 4 + 2] = c[2]; } { const q = (a.seed || 0) * 12.9898, h = (k) => { const v = Math.sin(q + k * 78.233) * 43758.5453; return v - Math.floor(v); }; d[o + 24] = AGE[L.m] ?? 0.3; d[o + 25] = L.m === 'player' || L.m === 'mo' || L.m === 'whale' ? 0 : Math.max(0, h(1) - 0.6) * 2.5; d[o + 26] = 0.6 + h(2) * 0.7; d[o + 27] = L.m === 'player' ? 0.03 : h(3); d[o + 28] = LAYER[L.m]; } d[o + 3] = L.male ? (L.stub ? 2 : 1) : 0; { HA = a; const f = o + 32; if (lod === 0) face(d, f, a); else d.fill(0, f, f + 16); if (lod < 2) { hands(d, f + 16, a); sway(d, f + 36, a, W, J); } else d.fill(0, f + 16, f + 44); }
-    while (lod < 2 && this.cnt[lod] >= this.full[lod]) lod++; if (lod < 2) this.cnt[lod]++; const put = (m) => { const g = m.geometry; m.userData.at.array[g.instanceCount++] = id; }; put(this.t['p_' + L.m][lod]); if (a.gun) put(this.t[a.gun === 2 ? 'p_rifle' : 'p_pistol'][lod]);
+    const L = a.look, o = row + NB * 12, w = L.w ||= tint(L, this.models['p_h_' + L.hd].meta, this.models['p_b_' + L.m].meta); d.set(w, o); { const q = (a.seed || 0) * 12.9898, h = (k) => { const v = Math.sin(q + k * 78.233) * 43758.5453; return v - Math.floor(v); }; d[o + 24] = L.stub; d[o + 25] = L.cast ? 0 : Math.max(0, h(1) - 0.7) * 2; d[o + 26] = 0.6 + h(2) * 0.7; d[o + 27] = L.cast ? 0.1 : h(3); } { HA = a; const f = o + 32; if (lod === 0) face(d, f, a); else d.fill(0, f, f + 16); if (lod < 2) { hands(d, f + 16, a); sway(d, f + 36, a, W, J); } else d.fill(0, f + 16, f + 44); }
+    while (lod < 2 && this.cnt[lod] >= this.full[lod]) lod++; if (lod < 2) this.cnt[lod]++; const put = (m) => { const g = m.geometry; m.userData.at.array[g.instanceCount++] = id; }; put(this.t['p_h_' + L.hd][lod]); put(this.t['p_b_' + L.m][lod]); if (a.gun) put(this.t[a.gun === 2 ? 'p_rifle' : 'p_pistol'][lod]);
   }
 }
 const E = new THREE.Euler(), Q = new THREE.Quaternion(), rot = Array.from({ length: NB }, () => [0, 0, 0]), L0 = new THREE.Matrix4(), V = new THREE.Vector3(), ONE = new THREE.Vector3(1, 1, 1), W = Array.from({ length: NB }, () => new THREE.Matrix4()), T0 = new THREE.Matrix4();
@@ -151,7 +160,7 @@ export function pose(out, a) {
   set(0, 0.05 * r * m, -c * lerp(0.1, 0.16, r) * m, w * 0.045); set(1, lerp(0.03, 0.16, r) * m + br, c * lerp(0.17, 0.3, r) * m, -w * 0.06 + Math.sin(t * 0.6) * 0.01); set(2, -lerp(0.03, 0.2, r) * m, (a.gaze || 0) - c * 0.07 * m, w * 0.02);
   for (let i = 0; i < 2; i++) { const L = LEGS[i], u = u0 + i * 0.5, q = i ? -1 : 1, rl = Math.max(0, -w * q); set(L, -gait(0, u, r) * m - 0.17 * rl, rl * 0.12 * q, q * (0.015 + 0.035 * still) - w * 0.045 - sway / 0.87); set(L + 1, gait(1, u, r) * m + 0.3 * rl + 0.03 * still, 0, 0); set(L + 2, 0, 0, 0); ftw[i] = gait(2, u, r) * m; }
   { const k = a.aim > 0 && !a.crouch ? a.aim * still : 0; if (k) { /* 举枪时前后脚站开 */ rot[7][0] -= 0.3 * k; rot[8][0] += 0.22 * k; rot[10][0] += 0.14 * k; rot[11][0] += 0.16 * k; } }
-  const el = lerp(0.26, 1.5, r) * m + 0.16; set(3, c * am * 0.9 + 0.05 * m, 0, 0.07 + 0.05 * r + br - w * 0.02); set(4, -el + c * lerp(0.12, 0.22, r) * m, -0.12 * r * m, 0); set(5, -c * am * 0.9 + 0.05 * m, 0, -0.07 - 0.05 * r - br - w * 0.02); set(6, -el - c * lerp(0.12, 0.22, r) * m, 0.12 * r * m, 0);
+  const el = lerp(0.26, 1.5, r) * m + 0.16; set(3, c * am * 0.9 + 0.05 * m, 0, 0.01 + 0.09 * r + br - w * 0.02); set(4, -el + c * lerp(0.12, 0.22, r) * m, -0.12 * r * m, 0); set(5, -c * am * 0.9 + 0.05 * m, 0, -0.01 - 0.09 * r - br - w * 0.02); set(6, -el - c * lerp(0.12, 0.22, r) * m, 0.12 * r * m, 0);
   if (a.crouch) { rot[7][0] -= 1.0 * a.crouch; rot[10][0] -= 0.75 * a.crouch; rot[8][0] += 1.7 * a.crouch; rot[11][0] += 1.5 * a.crouch; rot[1][0] += 0.3 * a.crouch; }
   if (a.gest) { /* 说话时的手势 */ const k = a.gest, u = Math.sin(t * 2.3) * 0.5 + 0.5, w = Math.sin(t * 1.7 + 1.3) * 0.5 + 0.5; const m2 = (i, x, y, z) => { const q = rot[i]; q[0] = lerp(q[0], x, k); q[1] = lerp(q[1], y, k); q[2] = lerp(q[2], z, k); }; m2(5, -0.35 - 0.3 * u, 0, -0.16); m2(6, -1.25 - 0.45 * u, -0.25, 0.1); m2(3, -0.22 - 0.2 * w, 0, 0.14); m2(4, -0.95 - 0.35 * w, 0.2, 0); rot[2][0] += Math.sin(t * 3.1) * 0.05 * k; rot[1][1] += Math.sin(t * 1.1) * 0.06 * k; }
   if (a.nod) rot[2][0] += a.nod * 0.42; if (a.arms) { /* 抱臂 */ const k = a.arms, m2 = (i, x, y, z) => { const q = rot[i]; q[0] = lerp(q[0], x, k); q[1] = lerp(q[1], y, k); q[2] = lerp(q[2], z, k); }; m2(5, -0.62, 0.35, 0.02); m2(6, -1.5, 0.75, 0); m2(3, -0.72, -0.35, -0.02); m2(4, -1.42, -0.75, 0); }

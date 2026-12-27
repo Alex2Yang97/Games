@@ -1,12 +1,12 @@
 // 店里的生活：店员、客人、各家的买卖，还有抢收银机的后果。
 import { Actor } from './actor.js';
-import { makeLook, lin } from '../render/looks.js';
+import { makeLook, playerLook } from '../render/looks.js';
 import { inside } from './rooms.js';
 import { Homes } from './homes.js';
 
 const HI = { lobby: ['您好，电梯在里面。', '楼顶今天开放，风大，小心帽子。'], mart: ['要袋子吗？', '热柜里的包子刚出锅。'], noodle: ['坐，汤马上好。', '今天的面是手擀的。'], cafe: ['老样子？', '豆子是山上自己种的。'], bar: ['喝点什么？', '台球桌空着，随便玩。'], cloth: ['随便看，喜欢就试。', '这批新到的，全岛就我家有。'], barber: ['来，坐这儿。', '剪短点还是换个颜色？'], arms: ['只卖给懂规矩的人。', '看可以，别对着我。'] };
 // 衣服：外套、裤子、鞋。换装会让正在找人的警察认不出来
-export const OUTFITS = [['旧皮衣', 0, 'player', '#7a5140', '#46505e', '#e6e0d4'], ['码头工装', 90, 'player', '#2f5a78', '#3a3428', '#241c16'], ['海盐衬衫', 140, 'm1', '#dfe8e4', '#5b6b74', '#e6e0d4'], ['落日短袖', 160, 'm2', '#d8663a', '#c9b48c', '#6b4a32'], ['夜行黑', 320, 'player', '#17181b', '#141417', '#0e0e10'], ['灯节红', 480, 'player', '#a02a20', '#2a2326', '#e6e0d4'], ['归航西装', 1200, 'm3', '#22303f', '#22303f', '#241812']];
+export const OUTFITS = [['旧皮衣', 0, 'ma04', '#3a3b38', '#3c3429', '#8a8782'], ['码头工装', 90, 'cm5', '#14487f', '#0f3a68', '#7a6440'], ['海盐衬衫', 140, 'ma08', '#8ba5bb', '#262a31', '#1c1c18'], ['落日短袖', 160, 'ma16', '#d8663a', '#5c6a72', '#77736c', '#d8663a'], ['夜行黑', 320, 'ma20', '#17181b', '#141417', '#0e0e10', '#17181b', '#141417'], ['灯节红', 480, 'ma10', '#7a3331', '#262626', '#8a8782'], ['归航西装', 1200, 'bm2', '#2c2d34', '#22242a', '#1c1c1a']];
 export const HAIRS = [['本来的黑', 0, '#1b1614'], ['栗棕', 40, '#4a2c1a'], ['麦金', 80, '#b98f4a'], ['银白', 120, '#c9c6c0'], ['海蓝', 120, '#1f5f7d'], ['晚霞粉', 150, '#c4587a']];
 const COST = { mart: 8, noodle: 20, cafe: 6, bar: 12 }, TEXT = { mart: '买点吃的（$8，回一些体力）', noodle: '吃碗面（$20，回满体力）', cafe: '来杯咖啡（$6，跑得更快）', bar: '喝一杯（$12，会晕）', cloth: '看看衣服', barber: '理发' };
 export class Indoor {
@@ -43,7 +43,7 @@ export class Indoor {
     const G = this.G, m = G.me, q = m.room; if (!q || !q.till || G.shops.some((s) => s.room === q)) return; if (Math.hypot(q.till.x - m.x, q.till.z - m.z) > 1.7 || m.aiming && m.weapon) return; const c = q.clerkP; if (!c || c.dead || !c.post || c.cower > 0 || q.mad > G.time) return; if (COST[q.t] && q.t !== 'cafe' && q.t !== 'bar' && m.hp >= 100) return;
     G.prompt = { key: 'E', text: TEXT[q.t] }; if (!I.act) return; if (q.t === 'cloth' || q.t === 'barber') { G.emit('shop', { k: q.t }); return; } const n = COST[q.t]; if (G.money < n) { G.emit('goal', { text: '钱不够' }); return; } G.earn(-n); if (q.t === 'mart') { m.hp = Math.min(100, m.hp + 40); G.emit('heal', { part: 1 }); } else if (q.t === 'noodle') { m.hp = 100; G.emit('heal'); } else if (q.t === 'cafe') { this.zip = 90; m.hp = Math.min(100, m.hp + 10); G.emit('zip'); } else { this.drunk = Math.min(70, this.drunk + 22); G.emit('drink'); }
   }
-  dress() { const m = this.G.me, f = OUTFITS[this.wear.fit] || OUTFITS[0], h = HAIRS[this.wear.hair] || HAIRS[0], L = makeLook(this.G.R, 'player'); L.m = f[2]; L.c = [L.c[0], lin(h[2]), lin(f[3]), lin(f[4]), lin(f[5]), L.c[5]]; L.stub = f[2] === 'player' || f[2] === 'm1' ? this.wear.stub : 0; m.look = L; }
+  dress() { const f = OUTFITS[this.wear.fit] || OUTFITS[0], h = HAIRS[this.wear.hair]; this.G.me.look = playerLook(f[2], h && h[1] ? h[2] : 0, this.wear.stub, f[6], f[7]); }
   buy(k, i) { const G = this.G, P = G.police; if (k === 'fit') { const f = OUTFITS[i], c = this.own.has(i) ? 0 : f[1]; if (G.money < c || i === this.wear.fit) return false; if (c) G.earn(-c); this.own.add(i); this.wear.fit = i; } else if (k === 'hair') { const h = HAIRS[i]; if (G.money < h[1] || i === this.wear.hair) return false; if (h[1]) G.earn(-h[1]); this.wear.hair = i; } else { if (G.money < 15) return false; G.earn(-15); this.wear.stub = this.wear.stub ? 0 : 1; } this.dress(); if (P.stars && !P.see && P.stars < 4 && !G.lockStars) P.clear(); G.emit('dress'); G.save(); return true; }
   dump() { return { wear: this.wear, own: [...this.own], roofs: [...this.roofs], loot: this.homes.dump() }; }
   load(d) { if (!d) return; Object.assign(this.wear, d.wear); this.own = new Set([0, ...(d.own || [])]); this.roofs = new Set(d.roofs || []); this.homes.load(d.loot); this.dress(); }

@@ -1,7 +1,7 @@
 # Credits / 素材来源
 
-One car is based on a model under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), which requires the credit below. Everything else is [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) (public domain); credit is not required and is given with thanks.
-有一辆车改自 CC BY 4.0 的模型，必须保留下面的署名；其余素材均为 CC0（公有领域），不要求署名，在此致谢。
+The vehicles below are based on models under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), and the people on models under the MIT License; both require the credits given here. Everything else is [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) (public domain); credit is not required and is given with thanks.
+下面几辆车改自 CC BY 4.0 的模型，人物改自 MIT 许可的模型，都必须保留署名；其余素材均为 CC0（公有领域），不要求署名，在此致谢。
 
 ## Car Concept — the “Comet” supercar / 超跑「彗尾」 (CC BY 4.0)
 
@@ -10,16 +10,39 @@ One car is based on a model under [CC BY 4.0](https://creativecommons.org/licens
 Changes: logos, licence plate, engine and all textures removed; rescaled; materials reassigned to the game's own; reduced to three levels of detail; the wheel saved separately. Files: `public/models/comet.bin`, `public/models/wheel3.bin`.
 改动：去掉所有标志、车牌、发动机和贴图，调整比例，换成游戏自己的材质，减面做成三级细节，轮子单独存放。对应文件：`public/models/comet.bin` 和 `public/models/wheel3.bin`。
 
-## MakeHuman — people / 人物
+## Cars and motorcycle / 汽车和摩托车 (CC BY 4.0)
 
-Body mesh, shape targets, skins, hair, eyebrows, eyelashes, teeth and most clothes: MakeHuman core assets, released as CC0 in September 2020 — https://static.makehumancommunity.org
+Published on Sketchfab under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) and collected in [Objaverse](https://huggingface.co/datasets/allenai/objaverse).
+由作者在 Sketchfab 以 CC BY 4.0 发布，收录于 Objaverse。
 
-Community clothes, each marked CC0 by its author / 社区作者的衣物，文件内均标明 CC0：
+| In the game / 游戏里 | Original / 原作 | Author / 作者 | Files / 文件（`public/models/*.bin`） |
+| --- | --- | --- | --- |
+| Adagio 慢板 | [Generic Electric sedan vector](https://sketchfab.com/3d-models/95f32d0d23bf4db48b1b28843385685f) | Antonis_zks | adagio, wheel7 |
+| Taxi and patrol car 出租车、警车 | [Gourami - Luxury Saloon](https://sketchfab.com/3d-models/bf29aca039c447ab913608e3f6818875) | Fishboe | cab, patrol, wheel8 |
+| Swallow GT 燕尾 GT | [Muscle car n°1](https://sketchfab.com/3d-models/28f4c220763242cf9cd41206f703953c) | Jonathan Geoffroy | swallow, wheel9 |
+| Rhino 犀甲 | [Generic SUV Snow covered wrecked](https://sketchfab.com/3d-models/80fa8ee8cb34490390bccd54659d90b3) | 1d_inc | rhino, wheel10 |
+| Wasp 黄蜂 | [Three Cylinder Naked Street Bike](https://sketchfab.com/3d-models/0897a975845647919728095d117a6255) | Jamie Hamel-Smith | wasp, wheel11 |
 
-- Namuhekam — `namuhekam_male_polo_shirt`
-- Cortu Johnstone — `cortu_cargo_pants`
-- Rehman Polanski — `rehmanpolanski_beard_viking`, `rehmanpolanski_moustache_viking`
-- MRT — `toigo_ballet_flats`, `toigo_fisherman_sweater`, `toigo_shift_dress`, `toigo_maga_hat` (mesh only, no artwork / 只用网格)
+Changes: logos, lettering, plates, drivers and scenery removed; rescaled to the game's dimensions; flipped faces repaired; materials reassigned to the game's own; interiors, plates, the taxi sign, light bar and push bar added; reduced to three levels of detail; wheels saved separately.
+改动：去掉标志、文字、车牌、驾驶员和场景，按游戏里的尺寸缩放，修正朝向错误的面，换成游戏自己的材质，补上内饰、车牌、出租车顶灯、警灯和防撞杠，减面做成三级细节，轮子单独存放。
+
+## Microsoft Rocketbox — people / 人物 (MIT)
+
+Bodies, heads, facial expressions, clothes and their textures: [Microsoft Rocketbox Avatar Library](https://github.com/microsoft/Microsoft-Rocketbox). Files: `public/models/p_h_*.bin`, `public/models/p_b_*.bin`, `public/cast/*`.
+身体、头、表情、衣服和贴图都来自 Microsoft Rocketbox 人物库。
+
+Changes: heads and bodies separated so that they combine freely; re-posed and re-weighted for the game's skeleton; hair and clothes made recolourable; textures recompressed; reduced to three levels of detail.
+改动：头和身体分开以便自由搭配，按游戏的骨架重新摆姿势和分配权重，头发和衣服可以换色，贴图重新压缩，减面做成三级细节。
+
+> MIT License
+>
+> Copyright (c) 2020 Microsoft
+>
+> Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+>
+> The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+>
+> THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ## Poly Haven — https://polyhaven.com
 

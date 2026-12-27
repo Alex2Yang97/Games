@@ -62,11 +62,12 @@ The game lowers its resolution by itself when the graphics card falls behind. Yo
 ## Development
 `npm test` checks every road surface, all vehicles, the 3D models, the police, saving, both languages and the server, tries the street activities, interiors, lifts, walking animation, flying, diving and the phone, and has a bot play the whole story and all ten favours. To play only some missions, run `ONLY=s4,s5 node --test test/missions.test.js`. Buildings, terrain and sounds are generated in code while the game loads. `public/js/sim` is the simulation and runs without a browser, `public/js/render` draws it, and `public/js/game` holds input, camera, sound and menus.
 
-Models are built with Blender from Python scripts under `tools/`, with three levels of detail each. Animals, part of the furniture and all vehicles but one are original; the Comet supercar is adapted from Khronos' Car Concept (CC BY 4.0). People start from MakeHuman bodies, clothes and hair; ground and wall textures, whole trees, grass, wild flowers, and scanned objects such as benches, hydrants, sofas and barrels come from Poly Haven. The rooms you see through windows are furnished with more of those scans and rendered to images with depth. Apart from the Comet, all of that material is public domain (CC0); [CREDITS.md](CREDITS.md) lists everything. The results are in `public/models` (69 MB) and `public/textures` (73 MB), so you only need Blender to change them, and the game never downloads anything. To rebuild, use a Python 3.13 environment; the second command downloads the source material (about 1.7 GB) to `tools/.assets`:
+Models are built with Blender from Python scripts under `tools/`, with three levels of detail each. Animals, part of the furniture, the small car, pickup, van, tram, old motorcycle, boats and aircraft are original. The Comet, Adagio, Swallow GT, Rhino, taxi, patrol car and Wasp are adapted from models under CC BY 4.0, and people from Microsoft's Rocketbox avatars (MIT); ground and wall textures, whole trees, grass, wild flowers, and scanned objects such as benches, hydrants, sofas and barrels come from Poly Haven. The rooms you see through windows are furnished with more of those scans and rendered to images with depth. The Poly Haven material is public domain (CC0); [CREDITS.md](CREDITS.md) lists everything, including the credits you must keep. The results are in `public/models` (132 MB), `public/cast` (334 MB, skins and clothes) and `public/textures` (61 MB), so you only need Blender to change them, and the game never downloads anything. To rebuild, use a Python 3.13 environment and put [astcenc](https://github.com/ARM-software/astc-encoder) on your `PATH`; the two `fetch` commands download the source material (about 1.6 GB, plus 5.5 GB for people and vehicles, stored as 1.5 GB) to `tools/.assets`:
 
 ```bash
 pip install bpy==5.2.6 numpy pillow scipy
 python tools/fetch.py
+python tools/fetch_cast.py
 python tools/bake.py all
 python tools/surf.py
 python tools/leaf.py
@@ -74,4 +75,4 @@ python tools/trees.py
 python tools/rooms.py
 ```
 
-You can also rebuild one group or one model, for example `python tools/bake.py cars adagio`. The groups are `cars`, `hero` (the Comet), `craft`, `ride`, `people`, `life`, `furn`, `props` and `scan` (the Poly Haven objects).
+You can also rebuild one group or one model, for example `python tools/bake.py auto adagio`. The groups are `cars`, `auto` (the adapted cars and motorcycle), `hero` (the Comet), `craft`, `ride`, `people`, `life`, `furn`, `props` and `scan` (the Poly Haven objects).

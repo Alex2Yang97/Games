@@ -1,20 +1,16 @@
-"""python fetch.py [mh|surf|scan|plant|room|car|all]：把烘焙要用的公开素材下载到 tools/.assets（或 $VESPER_ASSETS）。
+"""python fetch.py [surf|scan|plant|room|car|all]：把烘焙要用的公开素材下载到 tools/.assets（或 $VESPER_ASSETS）。
 
-MakeHuman 的人体、衣服和头发，Poly Haven 的照片材质和扫描模型，都是 CC0（公有领域）；Khronos 的 Car Concept 是 CC-BY 4.0，要署名（见 CREDITS.md）。
+人物和其余车辆用 fetch_cast.py。Poly Haven 的照片材质和扫描模型都是 CC0（公有领域）；Khronos 的 Car Concept 是 CC-BY 4.0，要署名（见 CREDITS.md）。
 只有重新烘焙时才需要；游戏本身不联网。
 """
 import concurrent.futures as cf
-import io
 import json
 import os
-import subprocess
 import sys
 import urllib.request
-import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.environ.get('VESPER_ASSETS') or os.path.join(HERE, '.assets')
-PACKS = {'system': 'makehuman_system_assets', **{k: k for k in ('bodyparts05', 'shirts01', 'pants01', 'dress01', 'hats01', 'suits01', 'glasses01', 'shoes01')}}
 
 # 地面和墙面，顺序就是 tex.js 里的层号：(素材名, 每边重复几次)
 SURF = [('asphalt_04', 1), ('concrete_pavement_03', 1), ('sparse_grass', 2), ('rock_face_03', 1), ('coast_sand_04', 2), ('park_dirt', 1), ('brick_wall_10', 1),
@@ -91,27 +87,10 @@ def car(_):
     put(os.path.join(ROOT, 'carconcept', 'LICENSE.md'), u + 'LICENSE.md')
 
 
-def pack(k):
-    out = os.path.join(ROOT, 'packs', k)
-    if not os.path.isdir(out):
-        n = PACKS[k]
-        z = zipfile.ZipFile(io.BytesIO(get(f'https://files2.makehumancommunity.org/asset_packs/{n}/{n}_cc0.zip')))
-        z.extractall(out + '.part')  # zipfile 会去掉越界路径
-        os.replace(out + '.part', out)
-
-
-def base(_):
-    out = os.path.join(ROOT, 'makehuman')
-    if not os.path.isdir(out):
-        subprocess.run(['git', 'clone', '-q', '--depth', '1', '--filter=blob:none', '--sparse', 'https://github.com/makehumancommunity/makehuman', out], check=True)
-        subprocess.run(['git', '-C', out, 'sparse-checkout', 'set', 'makehuman/data'], check=True)
-        os.symlink(os.path.join('makehuman', 'data'), os.path.join(out, 'data'))
-
-
 if __name__ == '__main__':
     k = sys.argv[1] if len(sys.argv) > 1 else 'all'
     only = sys.argv[2:]
-    jobs = [(surf, n) for n, _ in SURF] * (k in ('surf', 'all')) + [(scan, n) for n in SCAN] * (k in ('scan', 'all')) + [(plant, n) for n in PLANT] * (k in ('plant', 'all')) + ([(scan, n) for n in ROOM] + [(surf, n) for n in DECO]) * (k in ('room', 'all')) + ([(base, 'makehuman')] + [(pack, n) for n in PACKS]) * (k in ('mh', 'all')) + [(car, 'carconcept')] * (k in ('car', 'all'))
+    jobs = [(surf, n) for n, _ in SURF] * (k in ('surf', 'all')) + [(scan, n) for n in SCAN] * (k in ('scan', 'all')) + [(plant, n) for n in PLANT] * (k in ('plant', 'all')) + ([(scan, n) for n in ROOM] + [(surf, n) for n in DECO]) * (k in ('room', 'all')) + [(car, 'carconcept')] * (k in ('car', 'all'))
     jobs = [j for j in jobs if not only or j[1] in only]
     bad = 0
     with cf.ThreadPoolExecutor(10) as ex:

@@ -1,4 +1,4 @@
-"""python bake.py [cars|people|props|all] [名字…]：生成 public/models/*.bin。每个模型一个进程。"""
+"""python bake.py [cars|auto|people|props|all] [名字…]：生成 public/models/*.bin。每个模型一个进程。"""
 import os
 import subprocess
 import sys
@@ -61,7 +61,12 @@ def car(key):
     pack(parts, key, {'wheel': cars.S[c.get('like') or key]['wheel']}, 0.0)
 
 
-JOBS = {'cars': (car, ['bean', 'adagio', 'swallow', 'rhino', 'hauler', 'cube', 'patrol', 'cab', 'tram'] + [f'wheel{i}' for i in (0, 1, 2, 4, 5)])}
+JOBS = {'cars': (car, ['bean', 'hauler', 'cube', 'tram'] + [f'wheel{i}' for i in (2, 4, 5)])}
+try:
+    import auto
+    JOBS['auto'] = (auto.bake, auto.NAMES)
+except ImportError:
+    pass
 try:
     import craft
     JOBS['craft'] = (craft.bake, craft.NAMES)
@@ -73,8 +78,8 @@ try:
 except ImportError:
     pass
 try:
-    import people
-    JOBS['people'] = (people.bake, people.NAMES)
+    import cast
+    JOBS['people'] = (cast.bake, cast.NAMES)
 except ImportError:
     pass
 try:

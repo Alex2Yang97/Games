@@ -7,7 +7,7 @@ from cars import ALU, AMBER, BLACK, CHROME, GLASS, GLOSS, HEAD, INT, PAINT, PLAT
 from kit import Part, lathe, rbox, tube
 from sdf import F, box, cone, ell, mesh, normals, smax, smin, step
 
-NAMES = ['wasp', 'mule', 'skim', 'gull', 'screw', 'chute', 'wheel6']
+NAMES = ['mule', 'skim', 'gull', 'screw', 'chute', 'wheel6']
 
 
 def blob(P, f, lo, hi, h, n, col, cf=None):

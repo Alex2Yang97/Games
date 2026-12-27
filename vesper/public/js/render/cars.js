@@ -4,7 +4,7 @@ import { lit, depthOf } from './gfx.js';
 import { lods } from './models.js';
 import { CARS } from '../sim/cars.js';
 
-export const CAR_MODELS = [...Object.keys(CARS), 'rotor', 'screw', 'chute', ...[0, 1, 2, 3, 4, 5, 6].map((i) => 'wheel' + i)];
+export const CAR_MODELS = [...Object.keys(CARS), 'rotor', 'screw', 'chute', ...[2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((i) => 'wheel' + i)];
 // 材质表：颜色和粗糙度；金属度和清漆。编号与 tools/cars.py 一致
 const TAB = [[0, 0, 0, 0.34, 0.5, 1], [0.01, 0.013, 0.015, 0.03, 0, 1], [0.02, 0.02, 0.021, 0.6, 0, 0], [0.72, 0.72, 0.72, 0.14, 1, 0], [0.75, 0.75, 0.72, 0.1, 0, 1], [0.11, 0.004, 0.004, 0.1, 0, 1], [0.6, 0.6, 0.6, 0.12, 0, 1], [0.017, 0.017, 0.018, 0.86, 0, 0], [0.6, 0.58, 0.5, 0.45, 0, 0], [0.01, 0.05, 0.3, 0.15, 0, 1], [0.3, 0.01, 0.01, 0.15, 0, 1], [0.7, 0.5, 0.2, 0.4, 0, 0],
   [0.7, 0.7, 0.68, 0.4, 0, 0.6], [0.007, 0.007, 0.007, 0.95, 0, 0], [0.03, 0.031, 0.034, 0.75, 0, 0], [0.115, 0.062, 0.036, 0.55, 0, 0], [0.5, 0.5, 0.5, 0.04, 0, 1], [0.012, 0.012, 0.013, 0.2, 0, 1], [0.004, 0.004, 0.004, 0.9, 0, 0], [0.5, 0.51, 0.53, 0.28, 1, 0.4], [0.6, 0.24, 0.02, 0.2, 0, 1], [0.3, 0.3, 0.31, 0.35, 1, 0], [0.02, 0.05, 0.08, 0.15, 0, 1], [0.3, 0.16, 0.075, 0.5, 0, 0.7]];
@@ -65,7 +65,7 @@ export class CarView {
         return q;
       });
       let pb = null; if (CARS[k] && !wh) { const [a, b, c] = S[2], g = make(a, b + c), n = 24; for (const x of INST) g.setAttribute(x, new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4).setUsage(THREE.DynamicDrawUsage)); pb = mk(g, mat, n, false); pb.userData.n = n; pb.layers.set(2); } // 只在街景倒影里出现的一份，粗模就够
-      this.t[k] = { L, pb, wheel: 'wheel' + (M.meta.wheel ?? 0) };
+      this.t[k] = { L, pb, wheel: 'wheel' + (M.meta.wheel ?? 2) };
     }
   }
   color(hex) { return (this.colors[hex] ||= new THREE.Color(hex)); }
