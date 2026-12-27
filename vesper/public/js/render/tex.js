@@ -1,7 +1,7 @@
 // 贴图：地面和墙面的照片材质（tools/surf.py 整理，Poly Haven，CC0），以及现画的噪声。
 import * as THREE from 'three';
 import { G, Pass } from './gfx.js';
-export const T = { ASPHALT: 0, PAVING: 1, GRASS: 2, ROCK: 3, SAND: 4, DIRT: 5, BRICK: 6, PLASTER: 7, ROOF: 8, TILE: 9, METAL: 10, COBBLE: 11, BARK: 12, WOOD: 13, BRICK_RED: 14, BRICK_YELLOW: 15, BRICK_MIX: 16, BRICK_LONG: 17, SANDSTONE: 18, GRANITE: 19, CONCRETE: 20, FACADE: 21, STUCCO: 22, SIDING: 23, SLAB: 24, PARQUET: 25, MARBLE: 26 };
+export const T = { ASPHALT: 0, PAVING: 1, GRASS: 2, ROCK: 3, SAND: 4, DIRT: 5, BRICK: 6, PLASTER: 7, ROOF: 8, TILE: 9, METAL: 10, COBBLE: 11, BARK: 12, WOOD: 13, BRICK_RED: 14, BRICK_YELLOW: 15, BRICK_MIX: 16, BRICK_LONG: 17, SANDSTONE: 18, GRANITE: 19, CONCRETE: 20, FACADE: 21, STUCCO: 22, SIDING: 23, SLAB: 24, PARQUET: 25, MARBLE: 26, LITTER: 27, MEADOW: 28, CRACK: 29, GRAVEL: 30 };
 const NOISE = /* glsl */`
 float h2( vec2 p ) { vec3 q = fract( vec3( p.xyx ) * .1031 ); q += dot( q, q.yzx + 33.33 ); return fract( ( q.x + q.y ) * q.z ); }
 vec2 h22( vec2 p ) { return vec2( h2( p ), h2( p + 71.7 ) ); }

@@ -15,7 +15,7 @@ void main() {
   vec3 n = normalize( cross( dx, dy ) );
   float R = mix( .9, 3.2, smoothstep( 6., 90., z ) ), rs = clamp( R / ( z * uProj.y * 2. ), uPx.y * 3., .22 ), a = ign( gl_FragCoord.xy ) * 6.2832, o = 0., asp = uProj.y / uProj.x; vec3 b = vec3( 0. );
   for ( int i = 0; i < 9; i ++ ) {
-    float t = ( float( i ) + .6 ) / 9., g = a + float( i ) * 2.39996; vec2 q = vUv + vec2( cos( g ) * asp, sin( g ) ) * rs * t;
+    float t = ( float( i ) + .6 ) / 9., g = a + float( i ) * 2.39996; vec2 q = clamp( vUv + vec2( cos( g ) * asp, sin( g ) ) * rs * t, vec2( 0. ), 1. - uPx );
     vec3 v = viewPos( q, linZ( q ) ) - p; float d2 = dot( v, v ), vn = dot( v, n ) - .012 * z * .12 - .01; o += max( vn, 0. ) / ( d2 + .06 ) * step( d2, R * R * 1.6 ) * R;
   }
   float R2 = R * 4.5, rs2 = clamp( rs * 4.5, uPx.y * 6., .3 );
@@ -25,7 +25,7 @@ void main() {
   }
   float f = smoothstep( 150., 260., z ); gl_FragColor = vec4( b / 7. * ( 1. - f ), mix( pow( clamp( 1. - o * .235, 0., 1. ), 1.3 ), 1., f ) );
 }`, { ...u, tCol: { value: col } });
-export const passBlur = (u) => new Pass(DEPTH + /* glsl */`uniform sampler2D tAO; uniform vec2 uDir; void main() { vec4 s = texture2D( tAO, vUv * uS ); float z = linZ( vUv ), w = 1.; for ( int i = -3; i <= 3; i ++ ) { if ( i == 0 ) continue; vec2 q = clamp( vUv + uDir * float( i ), vec2( 0. ), vec2( .998 ) ); float k = exp( - abs( linZ( q ) - z ) * 14. / ( 1. + z * .35 ) ) * ( 1. - abs( float( i ) ) * .2 ); s += texture2D( tAO, q * uS ) * k; w += k; } gl_FragColor = s / w; }`, { ...u, tAO: { value: null }, uDir: { value: new THREE.Vector2() } });
+export const passBlur = (u) => new Pass(DEPTH + /* glsl */`uniform sampler2D tAO; uniform vec2 uDir; void main() { vec4 s = texture2D( tAO, vUv * uS ); float z = linZ( vUv ), w = 1.; for ( int i = -3; i <= 3; i ++ ) { if ( i == 0 ) continue; vec2 q = clamp( vUv + uDir * float( i ), vec2( 0. ), 1. - 1.6 * uDir ); float k = exp( - abs( linZ( q ) - z ) * 14. / ( 1. + z * .35 ) ) * ( 1. - abs( float( i ) ) * .2 ); s += texture2D( tAO, q * uS ) * k; w += k; } gl_FragColor = s / w; }`, { ...u, tAO: { value: null }, uDir: { value: new THREE.Vector2() } });
 
 // ---- 体积光：沿视线一步步看有没有被挡住，楼缝和树影里会漏出光柱，夜里路灯下有光晕 ----
 export const passFog = (u) => new Pass(DEPTH + CLOUDS + /* glsl */`
@@ -47,9 +47,9 @@ uniform sampler2D tCol, tAO, tSSR, tFog; uniform vec2 uPx; uniform float uExp, u
 void main() {
   vec2 uv = vUv; vec3 c = texture2D( tCol, uv * uS ).rgb;
   if ( uFx > .5 ) {
-    vec4 g = texture2D( tAO, uv * uS ); float l = max( c.r, max( c.g, c.b ) ); vec3 al = c / ( l + .02 ); c *= mix( vec3( g.a ), vec3( 1. ), clamp( l * .22 * uExp, 0., .6 ) ); c += g.rgb * mix( al, vec3( 1. ), .15 ) * uGI * g.a;
-    vec4 r = vec4( 0. ); float ra = ign( gl_FragCoord.xy ) * 6.283; for ( int i = 0; i < 5; i ++ ) { float t = sqrt( ( float( i ) + .5 ) / 5. ) * 7., b = ra + float( i ) * 2.4; r += texture2D( tSSR, min( uv + vec2( cos( b ) * .7, sin( b ) * 1.5 ) * t * uPx, vec2( .997 ) ) * uS ); } r *= .2; c = c * ( 1. - r.a ) + r.rgb;
-    vec3 f = vec3( 0. ); for ( int i = 0; i < 4; i ++ ) { float b = ra + float( i ) * 1.5708; f += texture2D( tFog, clamp( uv + vec2( cos( b ), sin( b ) ) * uPx * 4., vec2( .002 ), vec2( .994 ) ) * uS ).rgb; } c += f * .25;
+    vec4 g = texture2D( tAO, min( uv, 1. - 3.2 * uPx ) * uS ); /* 降分辨率时画面只占缓冲区一角，不能取到外面的黑边 */ float l = max( c.r, max( c.g, c.b ) ); vec3 al = c / ( l + .02 ); c *= mix( vec3( g.a ), vec3( 1. ), clamp( l * .22 * uExp, 0., .6 ) ); c += g.rgb * mix( al, vec3( 1. ), .15 ) * uGI * g.a;
+    vec4 r = vec4( 0. ); float ra = ign( gl_FragCoord.xy ) * 6.283; for ( int i = 0; i < 5; i ++ ) { float t = sqrt( ( float( i ) + .5 ) / 5. ) * 7., b = ra + float( i ) * 2.4; r += texture2D( tSSR, min( uv + vec2( cos( b ) * .7, sin( b ) * 1.5 ) * t * uPx, 1. - 3.2 * uPx ) * uS ); } r *= .2; c = c * ( 1. - r.a ) + r.rgb;
+    vec3 f = vec3( 0. ); for ( int i = 0; i < 4; i ++ ) { float b = ra + float( i ) * 1.5708; f += texture2D( tFog, clamp( uv + vec2( cos( b ), sin( b ) ) * uPx * 4., vec2( .002 ), 1. - 6.5 * uPx ) * uS ).rgb; } c += f * .25;
   }
   gl_FragColor = vec4( min( c, vec3( 60. ) ), 1. );
 }`, { ...u, tCol: { value: col }, tAO: { value: null }, tSSR: { value: null }, tFog: { value: null }, uExp: { value: 1 }, uFx: { value: 1 }, uGI: { value: 0.9 } });

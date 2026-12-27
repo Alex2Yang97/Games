@@ -395,7 +395,7 @@ export function generate(progress = () => {}) {
     }
     if (T.curb && T.park) for (const side of [1, -1]) for (let s = a0 + 9; s < a1 - 9; s += 6.6) if (R() < (e.zone === 'hill' ? 0.13 : 0.4)) { const p = sampleEdge(e, s, P0), l = (e.half - 1.25) * side; decor.push({ t: 'car', x: p.x - p.dz * l, z: p.z + p.dx * l, y: p.y, h: Math.atan2(p.dx * side, p.dz * side), seed: R.int(1e6), zone: (e.isle ? zone2 : zoneOf)(e, p.x, p.z) }); }
     if (e.type === 'country' || e.type === 'highway') { // 弯道外侧的护栏
-      for (let s = a0 + 6; s < a1 - 6; s += 4) for (const side of [1, -1]) { const [x, z, r, y] = at(s, (e.half + 0.9) * side); const [x2, z2] = at(s, (e.half + 9) * side); if (y - height(x2, z2) > 2.2 || (e.bridge && e.y)) prop('rail', x, z, r, Math.max(y, 0)); }
+      for (let s = a0 + 6; s < a1 - 6; s += 4) for (const side of [1, -1]) { const [x, z, r, y] = at(s, (e.half + 0.9) * side); const [x2, z2] = at(s, (e.half + 9) * side); if (y - height(x2, z2) > 2.2 || (e.bridge && e.y)) prop('rail', x, z, r, Math.max(y, 0), { tilt: y > 0 ? -sampleEdge(e, s, P0).slope * Math.sign(side) : 0 }); } // tilt：顺着路的坡度斜过来，一段接一段不错开
     }
   }
   R = R0;

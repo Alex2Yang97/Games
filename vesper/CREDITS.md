@@ -23,7 +23,9 @@ Community clothes, each marked CC0 by its author / 社区作者的衣物，文�
 
 ## Poly Haven — https://polyhaven.com
 
-Surfaces / 材质: `asphalt_04`, `concrete_pavement_03`, `sparse_grass`, `rock_face_03`, `coast_sand_04`, `park_dirt`, `brick_wall_10`, `plastered_wall_03`, `tarred_gravel`, `clay_roof_tiles_02`, `worn_corrugated_iron`, `cobblestone_pavement`, `bark_brown_02`, `weathered_brown_planks`, `red_brick_03`, `yellow_brick`, `brick_wall_02`, `factory_brick`, `white_sandstone_bricks_03`, `granite_tile_03`, `concrete_wall_008`, `rectangular_facade_tiles`, `painted_plaster_wall`, `exterior_wall_cladding_03`, `concrete_slab_wall`, `wood_floor`, `marble_01`
+Surfaces / 材质: `asphalt_04`, `concrete_pavement_03`, `sparse_grass`, `rock_face_03`, `coast_sand_04`, `park_dirt`, `brick_wall_10`, `plastered_wall_03`, `tarred_gravel`, `clay_roof_tiles_02`, `worn_corrugated_iron`, `cobblestone_pavement`, `bark_brown_02`, `weathered_brown_planks`, `red_brick_03`, `yellow_brick`, `brick_wall_02`, `factory_brick`, `white_sandstone_bricks_03`, `granite_tile_03`, `concrete_wall_008`, `rectangular_facade_tiles`, `painted_plaster_wall`, `exterior_wall_cladding_03`, `concrete_slab_wall`, `wood_floor`, `marble_01`, `forest_leaves_02`, `leafy_grass`, `asphalt_02`, `grass_path_3`
+
+Trees, grass and flowers / 树、草和野花: `jacaranda_tree`, `tree_small_02`, `island_tree_01`, `fir_sapling_medium`, `fir_tree_01`, `grass_medium_01`, `grass_medium_02`, `grass_bermuda_01`, `dandelion_01`, `celandine_01`, `periwinkle_plant`, `shrub_03`
 
 Scanned models / 扫描模型: `fire_hydrant`, `metal_trash_can`, `modular_street_seating`, `planter_box_02`, `namaqualand_boulder_04`, `Barrel_01`, `trashbag`, `concrete_road_barrier`, `utility_box_01`, `utility_box_02`, `cardboard_box_01`, `Sofa_01`, `modern_coffee_table_01`, `painted_wooden_nightstand`, `potted_plant_02`, `metal_office_desk`, `vintage_cabinet_01`, `shrub_04`, `fir_sapling`, `calathea_orbifolia_01`, `outdoor_table_chair_set_01`, `wooden_crate_02`, `old_tyre`, `exterior_aircon_unit`, `power_box_01`, `industrial_wall_sconce`, `security_camera_01`
 

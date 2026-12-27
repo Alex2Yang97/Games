@@ -1,4 +1,4 @@
-"""python fetch.py [mh|surf|scan|room|car|all]：把烘焙要用的公开素材下载到 tools/.assets（或 $VESPER_ASSETS）。
+"""python fetch.py [mh|surf|scan|plant|room|car|all]：把烘焙要用的公开素材下载到 tools/.assets（或 $VESPER_ASSETS）。
 
 MakeHuman 的人体、衣服和头发，Poly Haven 的照片材质和扫描模型，都是 CC0（公有领域）；Khronos 的 Car Concept 是 CC-BY 4.0，要署名（见 CREDITS.md）。
 只有重新烘焙时才需要；游戏本身不联网。
@@ -20,9 +20,13 @@ PACKS = {'system': 'makehuman_system_assets', **{k: k for k in ('bodyparts05', '
 SURF = [('asphalt_04', 1), ('concrete_pavement_03', 1), ('sparse_grass', 2), ('rock_face_03', 1), ('coast_sand_04', 2), ('park_dirt', 1), ('brick_wall_10', 1),
         ('plastered_wall_03', 1), ('tarred_gravel', 2), ('clay_roof_tiles_02', 2), ('worn_corrugated_iron', 2), ('cobblestone_pavement', 1), ('bark_brown_02', 1), ('weathered_brown_planks', 1),
         ('red_brick_03', 2), ('yellow_brick', 1), ('brick_wall_02', 1), ('factory_brick', 1), ('white_sandstone_bricks_03', 1), ('granite_tile_03', 1), ('concrete_wall_008', 1), ('rectangular_facade_tiles', 1),
-        ('painted_plaster_wall', 1), ('exterior_wall_cladding_03', 1), ('concrete_slab_wall', 1), ('wood_floor', 1), ('marble_01', 1)]
+        ('painted_plaster_wall', 1), ('exterior_wall_cladding_03', 1), ('concrete_slab_wall', 1), ('wood_floor', 1), ('marble_01', 1),
+        ('forest_leaves_02', 1), ('leafy_grass', 1), ('asphalt_02', 1), ('grass_path_3', 1)]
 SCAN = ['fire_hydrant', 'metal_trash_can', 'modular_street_seating', 'planter_box_02', 'namaqualand_boulder_04', 'Barrel_01', 'trashbag', 'concrete_road_barrier', 'utility_box_01', 'utility_box_02', 'cardboard_box_01', 'Sofa_01', 'modern_coffee_table_01',
         'painted_wooden_nightstand', 'potted_plant_02', 'metal_office_desk', 'vintage_cabinet_01', 'shrub_04', 'fir_sapling', 'calathea_orbifolia_01', 'outdoor_table_chair_set_01', 'wooden_crate_02', 'old_tyre', 'exterior_aircon_unit', 'power_box_01', 'industrial_wall_sconce', 'security_camera_01']
+
+# 整棵的树（trees.py）、草和野花（leaf.py）：叶片的透明图要另外下载
+PLANT = 'jacaranda_tree tree_small_02 island_tree_01 fir_sapling_medium fir_tree_01 grass_medium_01 grass_medium_02 grass_bermuda_01 dandelion_01 celandine_01 periwinkle_plant shrub_01 shrub_03 nettle_plant weed_plant_02'.split()
 
 # 橱窗和窗户后面的房间（rooms.py 拿它们布景再渲染成图）
 ROOM = """ArmChair_01 BarberShopChair_01 Camera_01 CashRegister_01 Chandelier_02 CheeseBox_01 ClassicConsole_01 CoffeeCart_01 CoffeeTable_01 GothicBed_01 GothicCabinet_01 GreenChair_01 Ottoman_01 Shelf_01
@@ -74,6 +78,13 @@ def scan(name):
             put(p, v['url'])
 
 
+def plant(name):
+    scan(name)
+    for k, v in json.loads(get(f'https://api.polyhaven.com/files/{name}')).items():
+        if k.lower().endswith('alpha'):  # 存成 alpha_<材质名>.png
+            put(os.path.join(ROOT, 'ph', name, f"alpha_{(name + '_' + k[:-6]).rstrip('_')}.png"), v['1k']['png']['url'])
+
+
 def car(_):
     u = 'https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/CarConcept/'
     put(os.path.join(ROOT, 'carconcept', 'c.glb'), u + 'glTF-Binary/CarConcept.glb')
@@ -100,7 +111,7 @@ def base(_):
 if __name__ == '__main__':
     k = sys.argv[1] if len(sys.argv) > 1 else 'all'
     only = sys.argv[2:]
-    jobs = [(surf, n) for n, _ in SURF] * (k in ('surf', 'all')) + [(scan, n) for n in SCAN] * (k in ('scan', 'all')) + ([(scan, n) for n in ROOM] + [(surf, n) for n in DECO]) * (k in ('room', 'all')) + ([(base, 'makehuman')] + [(pack, n) for n in PACKS]) * (k in ('mh', 'all')) + [(car, 'carconcept')] * (k in ('car', 'all'))
+    jobs = [(surf, n) for n, _ in SURF] * (k in ('surf', 'all')) + [(scan, n) for n in SCAN] * (k in ('scan', 'all')) + [(plant, n) for n in PLANT] * (k in ('plant', 'all')) + ([(scan, n) for n in ROOM] + [(surf, n) for n in DECO]) * (k in ('room', 'all')) + ([(base, 'makehuman')] + [(pack, n) for n in PACKS]) * (k in ('mh', 'all')) + [(car, 'carconcept')] * (k in ('car', 'all'))
     jobs = [j for j in jobs if not only or j[1] in only]
     bad = 0
     with cf.ThreadPoolExecutor(10) as ex:

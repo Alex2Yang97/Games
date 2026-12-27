@@ -32,7 +32,7 @@ vec3 skyColor( vec3 v ) {
   }
   if ( v.y > .002 ) {
     float ci = smoothstep( .5, .9, texture2D( uNoise, v.xz / ( v.y + .09 ) * .055 * vec2( .22, .8 ) + .4 + uTime * .00004 ).g ); col += ( uSunC * uDay * .035 + uHor * .1 ) * ci * smoothstep( .05, .4, v.y ) * ( 1. - uCloud * .7 );
-    vec2 q = vec2( atan( v.z, v.x ) * .15915494, sqrt( asin( min( v.y, 1. ) ) * .63661977 ) ); q.x = fract( q.x + 1. ); q.y = clamp( q.y, .003, .997 ); vec4 c = vec4( 0. ); for ( int i = 0; i < 4; i ++ ) { vec2 o = q + vec2( float( i & 1 ) - .5, float( i >> 1 ) - .5 ) * vec2( 1.1 / 2048., 1.3 / 512. ); c += mix( textureLod( tCA, o, 0. ), textureLod( tCB, o, 0. ), uCB ) * .25; } col = col * c.a + c.rgb;
+    vec2 q = vec2( atan( v.z, v.x ) * .15915494, sqrt( asin( min( v.y, 1. ) ) * .63661977 ) ); q.x = fract( q.x + 1. ); q.y = clamp( q.y, .003, .997 ); vec4 c = vec4( 0. ); for ( int i = 0; i < 4; i ++ ) { vec2 o = q + vec2( float( i & 1 ) - .5, float( i >> 1 ) - .5 ) * vec2( 2. / 4096., 2. / 1024. ); c += mix( textureLod( tCA, o, 0. ), textureLod( tCB, o, 0. ), uCB ) * .25; } col = col * c.a + c.rgb;
     if ( uEnv < .5 ) col += vec3( .5, .55, .8 ) * uFlash * ( 1. - c.a ) * .6;
   }
   return col;

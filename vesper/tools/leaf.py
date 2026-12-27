@@ -1,9 +1,10 @@
-"""python leaf.py [oak|fir|palm|bloom|grass]：把真实枝条渲染成树冠用的枝叶贴图 public/textures/leaf_*.webp。
+"""python leaf.py [oak|palm|meadow]：把真实枝条渲染成树冠用的枝叶贴图 public/textures/leaf_*.webp。
 
-枝条来自 Poly Haven 的扫描（CC0），棕榈叶和樱花是这里现做的几何体。
+枝条来自 Poly Haven 的扫描（CC0），棕榈叶是这里现做的几何体。
 只打均匀天光，所以图里只有本色和叶片之间的遮蔽，方向光留给游戏里算。
 """
 import os
+import re
 import subprocess
 import sys
 
@@ -169,14 +170,6 @@ def oak():
     shoot('oak', 512, 512, (-.52, .52, -.02, 1.02), (.80, 1.16, .55), .95, 1.12)
 
 
-def fir():
-    reset()
-    o = sorted(scan('fir_sapling'), key=lambda q: -q.dimensions[2])
-    for q, a, s, y in ((o[0], 0, 1, 0), (o[0], 1.7, .97, .3), (o[1], .8, 1.32, .6), (o[1], 2.6, 1.25, .9)):
-        put(q, Matrix.Translation((0, y, -.02)) @ Matrix.Scale(s, 4) @ Matrix.Rotation(a, 4, 'Z'))
-    shoot('fir', 512, 512, (-.44, .44, 0, 1.31), (.95, 1.08, .92), 1.05, 1.25)
-
-
 def palm():
     reset()
     r = np.random.default_rng(2)
@@ -203,73 +196,39 @@ def palm():
     shoot('palm', 1024, 512, (0, 1, -.5, .5), gain=1.15)
 
 
-def bloom():
+# 草和野花：每格 0.6 米宽，(高度, [(素材, 部件, 几株, 缩放)])。高度和 terrain.js 里的一致
+MEADOW = [(.30, [('grass_medium_01', 'large|mid', 13, 1.35)]), (.30, [('grass_medium_01', 'mid|small', 20, 1.45)]), (.46, [('grass_medium_01', 'tall', 16, 1.3), ('grass_medium_01', 'mid', 8, 1.2)]), (.14, [('grass_bermuda_01', 'medium|small|flat', 120, 1.15), ('grass_medium_01', 'tiny', 40, .9)]),
+          (.46, [('grass_medium_02', '_[bcde]$', 9, 1.05)]), (.24, [('dandelion_01', '_[abc]_', 5, 1.15), ('grass_medium_01', 'small', 12, 1.1)]), (.24, [('celandine_01', '', 7, 1.1), ('grass_medium_01', 'small', 7, 1.2)]), (.46, [('periwinkle_plant', '_0[1-4]', 6, 1.0), ('shrub_03', '', 4, 1.0), ('grass_medium_01', 'mid', 10, 1.4)])]
+
+
+def meadow():
     reset()
-    r = np.random.default_rng(7)
-    b, pk, st, lf = mat('b', (.10, .055, .045)), mat('p', (.93, .70, .76), (.80, .28, .42)), mat('s', (.75, .45, .15)), mat('l', (.20, .20, .06))
-    V, F, C = [], [], []
-    for k in range(5):  # 一朵：五片带缺口的花瓣
-        a0, B = k * 1.2566, len(V)
-        for i in range(6):
-            t = i / 5
-            for j in range(5):
-                u = j / 2 - 1
-                w = .52 * np.sin(np.pi * min(1, .12 + t * .72)) ** .8
-                R = t * (1 - .10 * (1 - abs(u)) * (t > .9))
-                x, z = R, u * w * .75
-                V.append((x * np.cos(a0) - z * np.sin(a0), x * np.sin(a0) + z * np.cos(a0), .30 * t * t - .10 * u * u * t + .02 * k))
-                C.append(max(0, 1 - t * 2.6) + .10 * abs(u))
-        F += [(B + i * 5 + j, B + i * 5 + j + 1, B + i * 5 + j + 6, B + i * 5 + j + 5) for i in range(5) for j in range(4)]
-    fl = mesh(V, F, pk, C)
-    a = np.arange(14) * 2.4
-    dots = mesh([(np.cos(q) * .16 * (i % 3 + 1) / 2 + dx, np.sin(q) * .16 * (i % 3 + 1) / 2 + dy, .22) for i, q in enumerate(a) for dx, dy in ((0, 0), (.05, 0), (0, .05))], [(i * 3, i * 3 + 1, i * 3 + 2) for i in range(14)], st)
-    leaf = mesh([(0, 0, 0), (.4, .16, .05), (1, 0, .1), (.4, -.16, .05)], [(0, 1, 2, 3)], lf)
-
-    def blossom(p, s):
-        m = at(p, (r.uniform(-.9, .9), 0, 0), s) @ Matrix.Rotation(1.57 + r.uniform(-.9, .9), 4, 'X') @ Matrix.Rotation(r.uniform(0, 6.3), 4, 'Z')
-        put(fl, m), put(dots, m)
-
-    def twig(p, a, L, d):
-        q, n, pts = Vector(p), max(4, int(L / .05)), [Vector(p)]
-        for i in range(n):
-            a += r.uniform(-.16, .16)
-            q = q + Vector((np.sin(a), r.uniform(-.1, .1), np.cos(a))) * L / n
-            pts.append(q.copy())
-            for _ in range(int(r.integers(5, 9)) if i or d else 0):
-                blossom(q + Vector((r.normal(0, .034), r.uniform(-.08, .03), r.normal(0, .034))), r.uniform(.020, .030))
-            if r.random() < .3:
-                put(leaf, at(q, (r.uniform(-1, 1), 0, 0), r.uniform(.03, .05)))
-        stem(pts, np.linspace(.009 if not d else .005, .002, len(pts)), b)
-        return pts
-
-    M = twig((0, 0, 0), 0, .88, 0)
-    for i in range(13):
-        t = .08 + i * .062
-        twig(M[int(t / .88 * (len(M) - 1) + .5)], (1 if i % 2 else -1) * r.uniform(.65, 1.05), .46 * (1 - .4 * t), 1)
-    shoot('bloom', 512, 512, (-.5, .5, 0, 1), sat=.95)
+    r, lib = np.random.default_rng(5), {}
+    for q in sorted({k for _, l in MEADOW for k, *_ in l}):
+        lib[q] = scan(q)
+        for m in {m for o in lib[q] for m in o.data.materials}:  # 有的素材在颜色上乘了顶点色，穗子会全黑
+            im = [n for n in m.node_tree.nodes if n.type == 'TEX_IMAGE' and '_diff' in n.image.name]
+            m.node_tree.links.new(im[0].outputs[0], next(n for n in m.node_tree.nodes if n.type == 'BSDF_PRINCIPLED').inputs['Base Color'])
+        f = os.path.join(ROOT, 'ph', q, f'alpha_{q}.png')
+        for m in {m for o in lib[q] for m in o.data.materials} if os.path.exists(f) else ():
+            t = m.node_tree
+            i = t.nodes.new('ShaderNodeTexImage')
+            i.image = bpy.data.images.load(f)
+            i.image.colorspace_settings.name = 'Non-Color'
+            t.links.new(i.outputs[0], next(n for n in t.nodes if n.type == 'BSDF_PRINCIPLED').inputs['Alpha'])
+    for i, (h, l) in enumerate(MEADOW):
+        n = sum(k for _, _, k, _ in l)
+        xs = iter(r.permutation((np.arange(n) + .5) / n * 2 - 1))
+        for q, part, k, s in l:
+            o = [x for x in lib[q] if re.search(part, x.name)]
+            for _ in range(k):
+                x = next(xs) * .19 + r.normal(0, .012)
+                m = Matrix.Translation(Vector((x, r.uniform(-.12, .12), -.004))) @ Matrix.Rotation(r.uniform(0, 6.283), 4, 'Z') @ Matrix.Scale(s * r.uniform(.75, 1.08) * (1 - .35 * (abs(x) / .2) ** 3), 4)
+                put(o[r.integers(len(o))], Matrix.Translation(Vector((i % 4 + .5, 0, i // 4))) @ Matrix.Diagonal((1 / .6, 1, 1 / h, 1)) @ m)
+    shoot('meadow', 2048, 1024, (0, 4, 0, 2), samples=48)
 
 
-def grass():  # 一丛草：细长弯叶，根部暗、尖端黄
-    reset()
-    r = np.random.default_rng(9)
-    g = mat('g', (.052, .095, .018), (.30, .30, .10))
-    for i in range(150):
-        x, h, a = r.normal(0, .17), r.uniform(.35, .97) ** 1.1, r.normal(0, .20)
-        x, w, bend, hue = np.clip(x, -.38, .38), r.uniform(.0045, .0085), r.uniform(-.34, .34), r.uniform(0, .35) + .5 * (r.random() < .07)
-        V, F, C, m = [], [], [], 9
-        for j in range(m):
-            t = j / (m - 1)
-            c = Vector((np.clip(x + (np.sin(a) * t + bend * t * t) * h, -.49, .49), r.uniform(-.001, .001) + i * .002 + .2 * t * t, h * t * (1 - .12 * abs(bend) * t)))
-            s = Vector((1, .5, -a - bend * 2 * t)).normalized() * w * (1 - t ** 2.2)
-            V += [c - s, c + s]
-            C += [hue + .45 * t ** 2] * 2
-            if j:
-                F.append((j * 2 - 2, j * 2 - 1, j * 2 + 1, j * 2))
-        put(mesh(V, F, g, C), Matrix())
-    shoot('grass', 512, 512, (-.5, .5, 0, 1), gain=1.1)
-
-
-ALL = {'oak': oak, 'fir': fir, 'palm': palm, 'bloom': bloom, 'grass': grass}
+ALL = {'oak': oak, 'palm': palm, 'meadow': meadow}
 if __name__ == '__main__':
     a = sys.argv[1:]
     if len(a) == 1 and a[0] in ALL:
