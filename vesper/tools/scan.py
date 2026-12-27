@@ -46,6 +46,10 @@ ITEMS = {
     's_bags': ([('trashbag', '', T()), ('trashbag', '', T((.50, 0, .12), 130, .88)), ('trashbag', '', T((.20, .36, -.06), 250, .74, .3)), ('cardboard_box_01', '', T((-.58, 0, .02), 25)), ('cardboard_box_01', '', T((-.55, .35, 0), 74, .82))], None, (9000, 2200, 380)),
     's_barrier': ([('concrete_road_barrier', '', T())], (1.9, .9, None), (3000, 700, 120)),
     's_cases': ([('wooden_crate_02', '', T((0, 0, 0), 90)), ('wooden_crate_02', '', T((.05, .45, .02), 97, .96)), ('old_tyre', '', T((-.98, .08, .1), 0, 1, -1.5708)), ('old_tyre', '', T((-.94, .24, .06), 30, 1, -1.5708))], None, (7000, 1700, 300)),
+    'w_ac': ([('exterior_aircon_unit', 'unit$', T(), True)], None, (4200, 1100, 160)),  # 挂在外墙上的
+    'w_box': ([('power_box_01', '', T(), True)], None, (1600, 500, 60)),
+    'w_lamp': ([('industrial_wall_sconce', '', T(), True)], None, (1800, 500, 80)),
+    'w_cam': ([('security_camera_01', '', T(), True)], None, (1800, 500, 70)),
     'i_sofa': ([('Sofa_01', '', T())], (1.98, .94, .88), (4101, 1200, 320)),
     'i_chair': ([('outdoor_table_chair_set_01', '_chair_01', T(np.zeros(3)))], (.46, .90, None), (3752, 1100, 320)),
     'i_table': ([('outdoor_table_chair_set_01', '_table$', T())], (.80, .76, .80), (2324, 800, 220)),
@@ -55,7 +59,7 @@ ITEMS = {
     'i_wardrobe': ([('vintage_cabinet_01', '_(body|door_\\d+)$', T())], (1.54, 2.26, .60), (11000, 2800, 500)),
     'i_plant': ([('potted_plant_02', '', T(s=1.3))], None, (9000, 2600, 600)),
 }
-SIZE = {'boulder_04': 1024, 'modular_street_seating_supports': 256, 'modular_street_seating_armrests': 256}  # 图集里的格子，默认 512
+SIZE = {'power_box_01': 256, 'industrial_wall_sconce_bulb': 256, 'security_camera_01': 256, 'boulder_04': 1024, 'modular_street_seating_supports': 256, 'modular_street_seating_armrests': 256}  # 图集里的格子，默认 512
 TINT = {'Sofa_01'}
 SAT = {'namaqualand_boulder_04': .42}  # 地衣太艳，压一压
 CT = {5120: 'i1', 5121: 'u1', 5122: 'i2', 5123: 'u2', 5125: 'u4', 5126: 'f4'}
@@ -97,7 +101,7 @@ class Gltf:
             M = M * np.array(n.get('scale', (1, 1, 1)))
             for p in self.g['meshes'][n['mesh']]['primitives']:
                 m = self.g['materials'][p['material']]
-                if m.get('alphaMode') == 'BLEND' and 'glass' in m['name'] or 'aircon_unit_02' in m['name']:
+                if m.get('alphaMode') == 'BLEND' and 'glass' in m['name'] or m['name'] == 'exterior_aircon_unit_rusted_02':
                     continue
                 a = p['attributes']
                 P, N = self.acc(a['POSITION']).astype(F), self.acc(a['NORMAL']).astype(F)
@@ -136,9 +140,11 @@ def atlas(P, L):
     B[..., :3] = (.5, .5, .8)
     for n, (l, x, y, k, src, m) in P.items():
         g, p = Gltf(src), m['pbrMetallicRoughness']
-        c = np.asarray(g.image(p['baseColorTexture'], 'RGBA').resize((k, k), Image.LANCZOS), F) / 255
-        arm = np.asarray(g.image(p['metallicRoughnessTexture'], 'RGB').resize((k, k), Image.LANCZOS), F) / 255
-        nor = np.asarray(g.image(m['normalTexture'], 'RGB').resize((k, k), Image.LANCZOS), F) / 255
+        def px(t, mode, flat):  # 没有贴图的通道用固定值
+            return np.asarray(g.image(t, mode).resize((k, k), Image.LANCZOS), F) / 255 if t else np.broadcast_to(np.array(flat, F), (k, k, len(flat)))
+        c = px(p.get('baseColorTexture'), 'RGBA', (.9, .85, .7, 1))
+        arm = px(p.get('metallicRoughnessTexture'), 'RGB', (1, .4, 0))
+        nor = px(m.get('normalTexture'), 'RGB', (.5, .5, 1))
         ao = arm[..., :1] if m.get('occlusionTexture') else 1
         rgb, a = c[..., :3] ** 2.2 * (.35 + .65 * ao), c[..., 3:]
         rgb = rgb * GAIN.get(src, 1)

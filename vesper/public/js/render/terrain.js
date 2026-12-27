@@ -47,6 +47,7 @@ diffuseColor.rgb = col; gWetT = ro;`,
       fr: 'roughnessFactor = gWetT;', fn: 'normal = normalize( ( viewMatrix * vec4( normalize( vec3( wn.x + dn.x, wn.y, wn.z + dn.y ) ), 0. ) ).xyz );',
     });
     this.lods = [64, 32, 16, 8].map((q) => { const m = new THREE.Mesh(this.grid(q), mat); m.frustumCulled = false; m.receiveShadow = true; m.matrixAutoUpdate = false; m.geometry.instanceCount = 0; gfx.scene.add(m); return m; });
+    this.pt = new THREE.Mesh(this.grid(16), mat); this.pt.frustumCulled = false; this.pt.matrixAutoUpdate = false; this.pt.layers.set(2); this.pt.receiveShadow = true; this.pt.geometry.instanceCount = 0; this.pk = ''; gfx.scene.add(this.pt); // 倒影专用：四周都要有地面，不管镜头看不看得见
     this.fr = new THREE.Frustum(); this.box = new THREE.Box3(); this.pm = new THREE.Matrix4(); this.water(gfx); this.grass(gfx, LEAF.grass);
   }
   grid(q) { // 一格 128 米，四边带裙边遮缝
@@ -77,7 +78,7 @@ float cr = smoothstep( .16, .42, length( wv.yz ) ) * smoothstep( .0, .5, wv.x ) 
 gFoam = fo; diffuseColor.rgb = mix( wc * .62, vec3( .78 ), fo ); if ( ! gl_FrontFacing ) { /* 从水下往上看：头顶一圈透亮，斜看是一面镜子 */ float up = dot( - v, - gWn ); diffuseColor.rgb = vec3( .02, .08, .09 ); totalEmissiveRadiance += uDeepC * mix( vec3( 1.2 ), vec3( 9., 4.6, 4.2 ), smoothstep( .52, .78, up + ( c2.r - .5 ) * .25 ) ) + vec3( .5, .9, .85 ) * pow( max( dot( - v, uSunDir ) + ( c.r - .5 ) * .12, 0. ), 60. ) * 5. * ( 1. - uNight ); } gReflect = .9 * ( 1. - fo ) * ( gl_FrontFacing ? 1. : 0. );`,
       fr: 'roughnessFactor = mix( mix( .05, .24, smoothstep( 60., 1500., length( vWPos - cameraPosition ) ) ), .9, gFoam );', fn: 'normal = normalize( ( viewMatrix * vec4( gWn, 0. ) ).xyz );',
     }); mat.defines = { ...mat.defines, SEA: '' };
-    this.sea = new THREE.Mesh(g, mat); this.sea.receiveShadow = true; this.sea.frustumCulled = false; gfx.scene.add(this.sea);
+    this.sea = new THREE.Mesh(g, mat); this.sea.receiveShadow = true; this.sea.layers.enable(2); this.sea.frustumCulled = false; gfx.scene.add(this.sea);
     const q = this.w.spots.pond, pg = new THREE.PlaneGeometry(1, 1, 1, 1).rotateX(-Math.PI / 2), m = new THREE.Mesh(pg, mat); m.position.set(q.x, q.y, q.z); m.rotation.y = q.rot; m.scale.set(q.w, 1, q.d); m.receiveShadow = true; gfx.scene.add(m);
   }
   grass(gfx, map) { // 草丛贴着镜头循环摆放，位置全在着色器里算。一丛是三张交叉的贴图片，上半截随风弯
@@ -95,6 +96,7 @@ transformed = vec3( gb.x + gx.x * gsz + uWind.x * wv * yb * gh * .7, gy + positi
     });
     this.blades = new THREE.Mesh(g, mat); this.blades.frustumCulled = false; this.blades.receiveShadow = true; gfx.scene.add(this.blades);
   }
+  around(x, z) { const a = clamp(Math.floor((x + HALF) / CH), 0, GX - 1), b = clamp(Math.floor((z + HALF) / CH), 0, GRID - 1), k = a + ',' + b; if (k === this.pk) return; this.pk = k; const t = this.pt.geometry.attributes.aT; let n = 0; for (let j = b - 3; j <= b + 3; j++) for (let i = a - 3; i <= a + 3; i++) if (i >= 0 && j >= 0 && i < GX && j < GRID) t.array.set([i * CH - HALF, j * CH - HALF, CH], n++ * 3); this.pt.geometry.instanceCount = n; t.needsUpdate = true; }
   update(cam, quality) {
     this.fr.setFromProjectionMatrix(this.pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); const c = cam.position, cnt = [0, 0, 0, 0], k = quality === 0 ? 0.6 : 1;
     for (let j = 0; j < GRID; j++) for (let i = 0; i < GX; i++) {

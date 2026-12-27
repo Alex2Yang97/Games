@@ -8,7 +8,7 @@ import { HALF, CURB } from '../sim/world.js';
 import { FURN } from '../sim/rooms.js';
 
 const SCAN = { tPa: { value: null }, tPb: { value: null } };
-export const SHEETS = 8;
+export const SHEETS = 9;
 export async function loadScans(r) { [SCAN.tPa.value, SCAN.tPb.value] = await loadLayers(r, Array.from({ length: SHEETS }, (_, i) => 'x_' + i), 1024, 1024); } // 扫描件的图集，tools/scan.py 生成
 // 两种来源共用一个材质：手工建的用顶点色；扫描件用图集（aX = 层号 + 1、用法：1 镂空的叶子，2 可以染色的布面）
 export const propMat = () => lit({ roughness: 1, metalness: 1 }, { u: SCAN,
@@ -17,6 +17,7 @@ export const propMat = () => lit({ roughness: 1, metalness: 1 }, { u: SCAN,
   fn: 'if ( vX.x > .5 ) { vec3 dx = dFdx( - vViewPosition ), dy = dFdy( - vViewPosition ); vec2 ux = dFdx( vT ), uy = dFdy( vT ); vec3 a = cross( dy, normal ), b = cross( normal, dx ), t = a * ux.x + b * uy.x, w = a * ux.y + b * uy.y; float m = inversesqrt( max( max( dot( t, t ), dot( w, w ) ), 1e-20 ) ); vec2 n2 = pt.rg * 2. - 1.; normal = normalize( normal + ( t * n2.x - w * n2.y ) * m * sign( dot( dx, a ) ) ); }' });
 const S = () => new Shape();
 export const PROP_MODELS = ['lamp', 'lantern', 'hydrant', 'bin', 'bench', 'mailbox', 'busstop', 'planter', 'vending', 'rail', 'signal', 'crate', 'cactus', 'boulder', 'reed', 'stand', 'gantry', 'barrel', 'ubox', 'ubox2', 'trash', 'bags', 'barrier', 'cases'].map((k) => 's_' + k);
+export const FIT_MODELS = ['w_ac', 'w_box', 'w_lamp', 'w_cam']; // 挂在外墙上的扫描件，跟着街区一起出现（city.js）
 export const BREAK = { lamp: [0.15, 120, 7], lantern: [0.12, 60, 3.6], hydrant: [0.2, 60, 0.8], bin: [0.3, 25, 1], bench: [0.7, 40, 0.9], mailbox: [0.35, 45, 1.3], busstop: [0, 400, 2.5], planter: [0.65, 260, 0.9], vending: [0.55, 180, 1.9], signal: [0.14, 130, 5.5], barrel: [0.31, 60, 0.95], cactus: [0.27, 160, 4], ubox: [0.32, 300, 1.12], ubox2: [0.42, 420, 1.12], trash: [0.42, 22, 0.9], bags: [0.5, 26, 0.75], barrier: [0.6, 900, 0.9], cases: [0.6, 70, 0.9] }; // 半径、质量、高度
 const RANGE = { stand: 900, gantry: 700, boulder: 420, cactus: 260, reed: 105, lamp: 330, signal: 260, rail: 300, crate: 700, lantern: 240, busstop: 200 }, CAPS = { stand: 44, gantry: 41, reed: 900, boulder: 240, cactus: 200, lamp: 560, tree: 0, rail: 400, crate: 300, signal: 260 };
 const LOD = [24, 64];

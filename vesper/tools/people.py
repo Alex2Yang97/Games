@@ -106,7 +106,9 @@ class Bit:
     def __init__(self, P, t, uv, W, K, E=None, N=None, n=(None, None, None), both=False, scalp=None):
         self.P, self.t, self.uv, self.W, self.both = P.astype(F), t.astype(np.int32), uv.astype(F), W.astype(F), both
         self.K = np.full(len(t), K, np.int32) if np.isscalar(K) else K
-        self.E = np.zeros((len(P), 4, 3), F) if E is None else E
+        self.E = np.zeros((len(P), NE, 3), F) if E is None else E
+        self.H = np.zeros((len(P), 16), F)  # 手指
+        self.sw = np.zeros(len(P), F)  # 飘动：正数是衣摆，负数是头发
         self.N = mh.vnormals(self.P, self.t) if N is None else N
         self.n, self.S = n, np.zeros(len(P), F) if scalp is None else scalp
 
@@ -153,7 +155,9 @@ class Bit:
         w = (w / w.sum(1, keepdims=True)).astype(F)
         mix = lambda A: (A[i] * w.reshape(w.shape + (1,) * (A.ndim - 1))).sum(1)
         N = mix(self.N)
-        return Bit(P, t, uv, mix(self.W), K, mix(self.E), N / np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-9), both=self.both, scalp=mix(self.S))
+        b = Bit(P, t, uv, mix(self.W), K, mix(self.E), N / np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-9), both=self.both, scalp=mix(self.S))
+        b.H, b.sw = self.H[i[:, 0]], mix(self.sw)
+        return b
 
 
 def islands(t, n):
@@ -172,6 +176,13 @@ def cover(P, N, tr, far, back=.004):
     return np.array([tr.ray_cast(Vector((p - n * back).tolist()), Vector(n.tolist()), far)[0] is not None for p, n in zip(P, N)])
 
 
+# 表情：每组由几个面部动作单元合成。顺序和 render/people.js 的 FACE 一致
+UNITS = [
+    {'eye-*-closure': 1}, {'eye-*-slit': .9, 'nose-compression': .25}, {'eye-*-opened-up': 1}, {'eyebrows-*-up': 1},
+    {'eyebrows-*-inner-up': 1.1, 'eyebrows-*-extern-up': -.15}, {'eyebrows-*-down': 1.1, 'nose-compression': .35},
+    {'mouth-corner-puller': 1, 'eye-*-slit': .25}, {'mouth-corner-puller': .5, 'mouth-upward-retraction': .7, 'eye-*-slit': .3}, {'mouth-depression': 1, 'neck-platysma': .3},
+    {'mouth-compression': 1}, {'mouth-open': 1}, {'mouth-retraction': .8, 'mouth-part-later': .5}, {'mouth-protusion': .8, 'mouth-pursing': .6}, {'nose-*-elevation': 1, 'mouth-upward-retraction': .5, 'nose-*-dilatation': .5}]
+NE = len(UNITS)
 NEUTRAL = np.array([4 / AW, 4 / AH], F)
 G13 = None
 
@@ -188,11 +199,11 @@ class Man:
         self.P = self.pose.p(self.V)
         W = mh.rig()[2]
         self.W13 = W @ self.G
-        U = {'blink': {'eye-left-closure': 1, 'eye-right-closure': 1}, 'jaw': {'mouth-open': 1},
-             'smile': {'mouth-corner-puller': 1, 'eye-left-slit': .25, 'eye-right-slit': .25}, 'brow': {'eyebrows-left-up': 1, 'eyebrows-right-up': 1}}
+        U = [{k.replace('*', a): w for k, w in u.items() for a in (('left', 'right') if '*' in k else ('',))} for u in UNITS]
         rc = max(s['race'], key=s['race'].get)
-        self.D = [mh.express(u, rc) for u in U.values()]
+        self.D = [mh.express(u, rc) for u in U]
         self.E = np.stack([self.pose.d(d) for d in self.D], 1).astype(F)
+        self.H = W @ mh.fingers()
         self.wear()
         self.body(V, T, t, tt, g)
         self.head()
@@ -205,6 +216,7 @@ class Man:
         W = f.blend(mh.rig()[2])
         W = np.maximum(W, 0)
         W /= np.maximum(W.sum(1, keepdims=True), 1e-6)
+        self.fitH = W @ mh.fingers()
         return f, self.pose.p(P, W), W @ self.G, np.stack([self.pose.d(f.blend(d), W) for d in self.D], 1).astype(F)
 
     def garment(self, name, kind, rect, n):
@@ -286,6 +298,7 @@ class Man:
             C[..., 0], C[..., 1] = .5 - np.gradient(r, axis=1) * .9, .5 + np.gradient(r, axis=0) * .9
         uv = Atlas.to(rect, to)(f.uv[f.tt].reshape(-1, 2)).reshape(-1, 3, 2)
         b = Bit(P, f.t, uv, W, K, E, N, n, both=True)
+        b.H = self.fitH
         self.bits.append(b)
         return f, b
 
@@ -422,6 +435,7 @@ class Man:
             uv[sel] = Atlas.to(rect, to)(uvc[sel].reshape(-1, 2)).reshape(-1, 3, 2)
         K = np.where(inside, GUM, SKIN)
         b = self.skinbit = Bit(P, t, uv, self.W13, K, self.E, N, [None, 2600, 420]).cut(keep)
+        b.H = self.H
         self.bits.append(b)
         self.N = N
 
@@ -469,6 +483,12 @@ class Man:
                     np.add.at(c, self.skinbit.t[:, a], 1)
                 S = np.where(c > 0, q / np.maximum(c, 1), S)
             self.skinbit.S = S
+            # 头发的飘动：离头皮越远、越往下越活
+            hd = P[i][P[i, 1] > 1.60]
+            dy = np.clip((1.62 - h.P[:, 1]) / .22, 0, 1)
+            back = np.clip((-h.P[:, 2] - .115) / .10, 0, 1) if 'ponytail' in s['hair'] or 'braid' in s['hair'] else 0
+            free = .12 if s['hair'].startswith(('short', 'afro')) else 1
+            h.sw = -(np.clip(np.maximum(dy, back) * free + .03, 0, 1)).astype(F)
             self.hairbit = h
         self.card(mh.find(s.get('brow', 'eyebrow001')), None, (592, 700, 432, 62), HAIR, [None, 60, 0])
         self.card(mh.find('eyelashes01' if s['sex'] else 'eyelashes02'), None, (592, 762, 432, 62), LASH, [None, 90, 0])
@@ -724,47 +744,123 @@ class Man:
                     tube(q, [tuple(R[-1, -4 if sg > 0 else 3]), tuple(R[-1, -4 if sg > 0 else 3] * (.98, 1, 1) + (0, .07, -.030)), (sg * .078, 1.470, .012), (sg * .052, 1.490, -.050), (0, 1.485, -.075)], .006, ACC, 6)
             self.loose(ties, one(CHEST), (None, None, 0))
 
+    def sway(self):
+        """衣服的飘动：裙子、外套下摆、裤脚和袖口，越靠近松开的边越活"""
+        for b in self.fits:
+            y, arm, leg = b.P[:, 1], b.W[:, [LFA, RFA, LUA, RUA]].sum(1), b.W[:, [LTH, RTH, LSH, RSH, LFT, RFT]].sum(1)
+            isl = islands(b.t, len(b.P))
+            K = np.zeros(len(b.P), np.int32)
+            K[b.t.reshape(-1)] = np.repeat(b.K, 3)
+            for k in np.unique(isl):
+                m = isl == k
+                if (K[m] == SHOE).mean() > .5 or m.sum() < 60:
+                    continue
+                lo, hi = float(np.quantile(y[m], .005)), float(y[m].max())
+                w = np.zeros(m.sum(), F)
+                pants = (K[m] == PANT).mean() > .5
+                if hi > 1.2 and lo < 1.05 and not pants:  # 上衣、裙子：腰以下
+                    top = .98 if lo < .75 else lo + .17
+                    w = np.clip((top - y[m]) / max(top - lo, .05), 0, 1) ** 1.3 * (1 if lo < .75 else .62) * np.where(K[m] == PANT, .1, 1)
+                if lo < .35:  # 裤脚
+                    w = np.maximum(w, np.clip((.42 - y[m]) / .3, 0, 1) * .28)
+                w = np.where(arm[m] > .5, np.clip((1.02 - y[m]) / .12, 0, 1) * .16 + .04 * (y[m] < 1.35), w)
+                b.sw[m] = w
+        for b in self.bits:
+            if (b.K == ACC).all() and b.P[:, 1].min() < .6 and b.P[:, 1].max() > 1.2 and b not in self.fits:  # 围裙
+                b.sw = np.clip((.92 - b.P[:, 1]) / .42, 0, 1).astype(F)
+
+    def leg(self):
+        """大腿、膝盖、小腿有多粗（穿着裤子量）：裙摆和围裙靠它躲开腿"""
+        P = [self.P[np.unique(mh.base()[2][mh.base()[4] == 'body'])]]
+        for b in self.fits:
+            i = np.unique(b.t[b.K == PANT])
+            if len(i):
+                P.append(b.P[i])
+        P = np.concatenate(P)
+        P = P[(P[:, 0] > .012) & (P[:, 0] < .26)]
+        r = []
+        for y0, y1, a, b in ((.62, .78, (.092, .9, 0), (.1, .5, .01)), (.46, .56, (.092, .9, 0), (.1, .5, .01)), (.24, .36, (.1, .5, .01), (.1, .085, -.02))):
+            a, b = np.array(a), np.array(b)
+            q = P[(P[:, 1] > y0) & (P[:, 1] < y1)]
+            h = (q - a) @ (b - a) / ((b - a) @ (b - a))
+            r.append(float(np.quantile(np.linalg.norm(q - a - h[:, None] * (b - a), axis=1), .9)))
+        return [round(v, 4) for v in r]
+
     # ---- 输出 ----
     def level(self, lod):
-        P, N, U, K, W, E, S, I = ([] for _ in range(8))
-        o = 0
+        P, N, U, K, W, E, S, H, M, X = ([] for _ in range(10))
         for b in self.bits:
             n = b.n[lod]
             if n == 0:
                 continue
             q = b.lod(n)
             i = q.t.reshape(-1)
-            P.append(q.P[i]), N.append(q.N[i]), U.append(q.uv.reshape(-1, 2)), K.append(np.repeat(q.K, 3)), W.append(q.W[i]), E.append(q.E[i]), S.append(q.S[i])
-        return [np.concatenate(a) for a in (P, N, U, K, W, E, S)]
+            P.append(q.P[i]), N.append(q.N[i]), U.append(q.uv.reshape(-1, 2)), K.append(np.repeat(q.K, 3)), W.append(q.W[i]), E.append(q.E[i]), S.append(q.S[i]), H.append(q.H[i]), M.append(q.sw[i])
+            if lod == 0:  # 表情下的法线变化：笑起来脸颊才有起伏
+                dn = np.zeros((len(q.P), NE, 3), F)
+                if np.abs(q.E).max() > 1e-4:
+                    n0 = mh.vnormals(q.P, q.t)
+                    for k in range(NE):
+                        if np.abs(q.E[:, k]).max() > 1e-4:
+                            dn[:, k] = mh.vnormals(q.P + q.E[:, k], q.t) - n0
+                X.append(dn[i])
+        return [np.concatenate(a) for a in (P, N, U, K, W, E, S, H, M)] + [np.concatenate(X) if X else None]
 
     def save(self):
-        base, SEG, out = 0, [], [[] for _ in range(8)]
+        self.sway()
+        base, SEG, out = 0, [], [[] for _ in range(9)]
+        MD = None
         for lod in range(3):
-            P, N, U, K, W, E, S = self.level(lod)
+            P, N, U, K, W, E, S, H, M, X = self.level(lod)
             i3 = np.argsort(-W, 1)[:, :3]
             w3 = np.take_along_axis(W, i3, 1)
             w3 /= np.maximum(w3.sum(1, keepdims=True), 1e-6)
-            e = np.round(np.clip(E / .03, -1, 1) * 127) if lod == 0 else np.zeros((len(P), 4, 3))
-            idx, (p, n, u, k, b, w, e, s) = kit.weld(P, N, U * 60, K.astype(F), i3.astype(F), np.round(w3 * 255), e.reshape(len(P), -1).astype(F), np.round(S * 32) / 32)
+            # 手指：属于哪根、三节各跟多少、手腕跟多少；左手 1–5，右手 6–10
+            c1 = H[:, [0, 3, 6, 9, 12]]
+            fi = c1.argmax(1)
+            C = np.stack([H[np.arange(len(H)), fi * 3 + j] for j in range(3)], 1)
+            hand = H[:, 15] > .004
+            fid = np.where(hand, 1 + fi + np.where(P[:, 0] > 0, 0, 5), 0)
+            hd = np.concatenate([fid[:, None], np.round(np.clip(C, 0, 1) * 255) * hand[:, None]], 1).astype(F)
+            hw = np.round(np.clip(H[:, 15], 0, 1) * 255) * hand
+            sw = np.where(M >= 0, np.round(np.clip(M, 0, 1) * 127), 128 + np.round(np.clip(-M, 0, 1) * 127))
+            e = E.reshape(len(P), -1) if lod == 0 else np.zeros((len(P), 1), F)
+            idx, (p, n, u, k, b, w, s, hd, hw, sw, _) = kit.weld(P, N, U * 60, K.astype(F), i3.astype(F), np.round(w3 * 255), np.round(S * 32) / 32, hd / 1e3, hw / 1e3, sw / 1e3, np.round(e * 2e4) / 1e3)
+            first = np.unique(idx, return_index=True)[1]
             u = u / 60
             tri = idx.reshape(-1, 3)
             solid = tri[~np.isin(k[tri[:, 0]], [LASH])]
-            ao = kit.occlusion(p, n, p, solid, [36, 20, 10][lod], .15) if lod < 2 else np.full(len(p), .85, F)
+            if lod < 2:  # 手臂会动：身上不留手臂的影子，手臂上也不留身体的影子
+                am = np.zeros(len(p))
+                for q in range(3):
+                    am += np.where(np.isin(b[:, q], [LUA, LFA, RUA, RFA]), w[:, q] / 255, 0)
+                lim_, r_ = am > .5, [36, 20][lod]
+                ta = lim_[solid].sum(1) >= 2
+                full = kit.occlusion(p, n, p, solid, r_, .15)
+                own = np.where(lim_, kit.occlusion(p, n, p, solid[ta], r_, .15), kit.occlusion(p, n, p, solid[~ta], r_, .15))
+                ao = np.maximum(full, full * .15 + own * .85)
+            else:
+                ao = np.full(len(p), .85, F)
             ao = np.where(np.isin(k, [HAIR, LASH]), .35 + .65 * ao, ao)
+            ao = ao + (1 - ao) * .72 * np.clip(hw * 1e3 / 255, 0, 1)  # 手会动，静止姿势下手指互相挡住的阴影不能烘死
             SEG.append([int(sum(len(i) for i in out[0])), len(idx), 0])
-            nz = np.nonzero(np.abs(e).sum(1))[0]
-            for a, v in zip(out, (idx + base, p, n, u, np.stack([k, ao * 255, b[:, 0] + 16 * b[:, 1], w[:, 1]], 1), np.stack([b[:, 2], w[:, 2], s * 255, s * 0], 1), nz + base, e[nz])):
+            nz = np.zeros(0, np.int64)
+            if lod == 0:
+                E0, X0 = E[first], X[first]
+                nz = np.nonzero(np.abs(E0).max((1, 2)) > 2e-4)[0]
+                MD = np.stack([E0[nz] / .05, X0[nz]], 2)  # (点, 组, 位移/法线, xyz)
+            for a, v in zip(out, (idx + base, p, n, u, np.stack([k, ao * 255, b[:, 0] + 16 * b[:, 1], w[:, 1]], 1), np.stack([b[:, 2], w[:, 2], s * 255, sw * 1e3], 1), nz + base, hd * 1e3, hw * 1e3)):
                 a.append(v)
             base += len(p)
-        I, p, n, u, m, w, mi, md = [np.concatenate(a) for a in out]
+        I, p, n, u, m, w, mi, hd, hw = [np.concatenate(a) for a in out]
         lim = float(np.abs(p).max()) * 1.0001
         eye = np.mean([np.abs(c) for c, _ in self.eyes], 0)
-        size = kit.write('p_' + self.name, dict(scale=lim / 32767, seg=SEG, eye=[round(float(v), 4) for v in eye]), {
+        size = kit.write('p_' + self.name, dict(scale=lim / 32767, seg=SEG, eye=[round(float(v), 4) for v in eye], ne=NE, leg=self.leg(), hand=[[[round(float(v), 4) for v in a] for a in ((q[0], q[1]) if q[2] is None else q)] for s in ('.L', '.R') for q in self.pose.hand[s]]), {
             'pos': np.concatenate([np.round(p / lim * 32767), np.zeros((len(p), 1))], 1).astype('i2'),
             'nor': np.concatenate([np.round(n * 127), np.zeros((len(n), 1))], 1).astype('i1'),
             'uv': np.round(np.clip(u, 0, 1) * 65535).astype('u2'),
             'mat': np.round(m).astype('u1'), 'wt': np.round(w).astype('u1'), 'idx': I.astype('u4' if base > 65535 else 'u2'),
-            'mi': mi.astype('u4'), 'md': md.astype('i1')})
+            'hd': np.round(hd).astype('u1'), 'hw': np.round(hw).astype('u1'), 'mi': mi.astype('u4'), 'md': np.round(np.clip(MD, -1, 1) * 32767).reshape(len(MD), -1).astype('i2')})
         self.paint()
         print(f'p_{self.name:8s} 顶点 {base:6d}  三角形 {[s[1] // 3 for s in SEG]}  {size // 1024} KB', flush=True)
 
@@ -782,7 +878,7 @@ class Man:
 
 def gun(kind, lod):
     M = Part()
-    x = -.236
+    x = -.219  # 贴着掌心
 
     def fn(q):
         hi = lod == 0
@@ -791,8 +887,8 @@ def gun(kind, lod):
             rbox(q, .024, .175, .030, METAL, (x, .762, .064), r=.004, seg=sg)
             rbox(q, .022, .165, .016, DARK, (x, .766, .044), r=.003, seg=sg)
             rbox(q, .025, .038, .100, DARK, (x, .838, .010), (.20, 0, 0), .007, sg)
-            rbox(q, .016, .046, .006, DARK, (x, .790, .018), r=.002, seg=1)
-            rbox(q, .006, .020, .022, METAL, (x, .806, .026), (.4, 0, 0), .002, 1)
+            rbox(q, .010, .044, .004, DARK, (x, .792, .031), r=.001, seg=1)
+            rbox(q, .006, .020, .022, METAL, (x, .806, .037), (.4, 0, 0), .002, 1)
             rbox(q, .005, .008, .008, METAL, (x, .683, .082), r=.001, seg=1)
             rbox(q, .014, .010, .008, METAL, (x, .845, .082), r=.001, seg=1)
             if hi:

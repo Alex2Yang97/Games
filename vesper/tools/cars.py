@@ -70,6 +70,8 @@ class Shape:
         self.deck, self.roof = curve(s['deck']), curve(s['roof'])
         self.nose, self.rump = curve(s['nose']), curve(s['rump'])
         self.ra = c['wr'] + (.075 if c.get('off') else .05)
+        self.plate_y = .52 if not c.get('off') else .66
+        self.bump_y = {'sedan': .655, 'coupe': .655}.get(c['cls'], .43 if not c.get('off') else .56)
         self.box = bool(s.get('bus') or c['cls'] == 'van')
         rz = [p[0] for p in s['roof']]
         self.r0, self.r1 = max(rz), min(rz)
@@ -101,6 +103,10 @@ class Shape:
         for a in (c['fz'], c['rz']):  # 轮眉
             r = np.sqrt((z - a) ** 2 + (y - c['wr']) ** 2)
             side = side + (.03 if c.get('off') else .016) * step(self.ra + .16, self.ra + .015, r)
+            side = side + (.012 if c.get('off') else .009) * step(self.ra + .052, self.ra + .034, r)  # 轮眉翻边
+        if not s.get('bus'):  # 车门下半内凹，裙边再鼓出来
+            k = step(c['fz'] - self.ra - .02, c['fz'] - self.ra - .3, z) * step(c['rz'] + self.ra + .02, c['rz'] + self.ra + .3, z)
+            side = side - (.020 if not self.box else .010) * k * bump(y, s['y0'] + .27, .15) + (.012 if not s.get('clad') else 0) * k * step(s['y0'] + .125, s['y0'] + .10, y)
         u = np.clip(ax / self.W, 0, 1.2)
         top = dk - s['shoulder'] * u ** 4 * (.6 if self.box else 1)
         fr = z > self.r0 - .25
@@ -116,6 +122,13 @@ class Shape:
             pl = .1
         dF = z - (self.hl - self.nose(y) - pl * u ** 3.2)
         dR = -z - (self.hl - self.rump(y) - pl * .75 * u ** 3.4)
+        if not s.get('bus'):  # 保险杠比上面的面板略凸，后牌照陷在一个凹槽里
+            yb = self.bump_y
+            dR = dR - .014 * step(yb + .028, yb - .016, y)
+            py = self.plate_y
+            q = np.maximum(ax - .29, np.abs(y - py) - .085)
+            dR = dR + .028 * step(.022, -.006, q)
+            dF = dF + .010 * step(.02, -.004, np.maximum(np.maximum(ax - self.W * .62, s['y0'] + .07 - y), y - s['y0'] - .12))
         d = smax(dT, dS, .10 if not self.box else .05)
         d = smax(d, dF, .09)
         d = smax(d, dR, .08)
@@ -144,6 +157,11 @@ class Shape:
             a, b = s['bed']
             q = np.maximum(np.maximum(np.abs(x) - self.W * .80, np.abs(z - (a + b) / 2) - (a - b) / 2), .70 - y)
             d = smax(d, -q, .02)
+        if s.get('spoiler', 1) < .2:  # 鸭尾：尾箱后沿顺势翘起
+            ax = np.abs(x)
+            e = step(-self.hl + .34, -self.hl + .05, z)
+            lip = np.maximum(np.maximum(y - self.deck(np.maximum(z, -self.hl + .05)) - .042 * e ** 1.6 * (1 - .75 * (ax / self.W) ** 4), self.deck(z) - .06 - y), np.maximum(ax - self.W * .84, np.maximum(z + self.hl - .36, -self.hl + .035 - z)))
+            d = smin(d, lip, .045)
         if s.get('intake'):  # 车门后的进气口
             q = ell(np.abs(x), y, z, (self.W + .02, .60, -.60), (.13, .11, .24))
             d = smax(d, -q, .03)
@@ -226,6 +244,20 @@ def strip(part, f, uv, axis, start, stop, w, k, lift=.0015, closed=False, h=.03,
 
     def q(a, b, c, d, na, nb, nc, nd):
         part.add([a, b, c, a, c, d], [na, nb, nc, na, nc, nd], k)
+    if k == GAP and COARSE == 1:  # 缝两边的钣金往里卷，边缘会亮一线
+        ys = f.__self__.s.get('clad', f.__self__.s['y0'] + .085)
+        for E, sg in ((A, 1), (C, -1)):
+            O2 = project(f, E + B * sg * .008, 1) + N * .0012
+            nt = N - B * sg * .75
+            nt /= np.linalg.norm(nt, axis=1, keepdims=True)
+            for i, j in prs:
+                if np.linalg.norm(P[i] - P[j]) > .25:
+                    continue
+                t = [E[i], O2[i], O2[j], E[i], O2[j], E[j]]
+                n3 = [nt[i], N[i], N[j], nt[i], N[j], nt[j]]
+                if np.dot(np.cross(t[1] - t[0], t[2] - t[0]), N[i]) < 0:
+                    t, n3 = t[::-1], n3[::-1]
+                part.add(t, n3, PAINT if P[i][1] > ys else BLACK)
     for i, j in prs:
         if np.linalg.norm(P[i] - P[j]) > .25 * COARSE:
             continue
@@ -430,12 +462,12 @@ def body(key, c, lod):
     global COARSE
     COARSE = 1 if hi else 3.5
     lo, hiB = (-W - .12, s['y0'] - .06, -hl - .06), (W + .12, c['H'] + .06, hl + .06)
-    h = .016 if not s.get('bus') else .028
+    h = .0125 if not s.get('bus') else .024
     if lod == 2:
         h *= 2
     shell = sh.shell if lod < 2 else sh.arched
     v, q = mesh(shell, lo, hiB, h)
-    n = [15000, 3600, 900][lod] * (1.3 if s.get('bus') and lod == 0 else 1)
+    n = [34000, 5600, 1100][lod] * (1.3 if s.get('bus') and lod == 0 else 1)
     v, t = kit.decimate(v, q, int(n))
     v = project(shell, v, 2, .002, .01)
     side, ws, rw = dlo(sh), screen(sh, True), screen(sh, False)
@@ -708,9 +740,28 @@ def details(P, sh, pieces, side, ws, rw, hi):
                 zc = b + .16 if b < a else b
                 hy = yb(zc) - .115
                 x = cast(f, [(zc, hy)], 'x', *X)[0][0][0]
-                rbox(q, .018, .028, .19, PAINT if not s.get('clad') else GLOSS, (x + .016, hy, zc), (0, .02, 0), .009, 2)
-                rbox(q, .02, .05, .13, GLOSS, (x - .006, hy, zc), r=.008, seg=1)
+                rbox(q, .016, .026, .20, PAINT if not s.get('clad') else GLOSS, (x + .019, hy + .004, zc), (0, .02, 0), .008, 3)
+                for e2 in (.085, -.085):  # 两端的支座
+                    rbox(q, .026, .02, .022, PAINT if not s.get('clad') else GLOSS, (x + .008, hy + .004, zc + e2), r=.006, seg=2)
+                strip(q, f, [(zc + .075 * np.cos(t), hy - .004 + .026 * np.sin(t)) for t in np.arange(14) / 14 * 2 * np.pi], 'x', *X, .026, GLOSS, .001, True, .02)
+                if hi:
+                    lathe(q, [(0, .004), (.007, .003), (.008, 0)], CHROME, (x + .001, hy - .035, zc - .06), (0, np.pi / 2, 0), n=10, axis='z')
         both(seams)
+        if hi:  # 保险杠和翼子板的分缝、侧示廓灯、门把手后的凹窝、翼子板饰条
+            def fender(q):
+                yb = sh.bump_y
+                a = c['rz'] - np.sqrt(max(.01, (sh.ra + .05) ** 2 - (yb - c['wr']) ** 2)) if abs(yb - c['wr']) < sh.ra else c['rz'] - .1
+                strip(q, f, [(a, yb), (-hl + .14, yb + .005)], 'x', *X, G, GAP)
+                yf = c['wr'] + sh.ra * .62
+                a = c['fz'] + np.sqrt((sh.ra + .05) ** 2 - (yf - c['wr']) ** 2)
+                strip(q, f, [(a, yf), (min(a + .22, hl - .2), yf + .035)], 'x', *X, G, GAP)
+                for z, k in ((hl - .36, AMBER), (-hl + .3, TAIL)):
+                    y = (yf if k == AMBER else yb) - .085
+                    x, ok = cast(f, [(z, y)], 'x', *X)
+                    if ok[0]:
+                        n = normals(f, x, .004)[0]
+                        rbox(q, .008, .022, .11, k, (x[0][0], y, z), (0, float(np.arctan2(n[0], n[2]) - np.pi / 2), 0), .004, 1)
+            both(fender)
         # 引擎盖、尾箱
         nz = hl - .24
         w = lambda z: (float(sh.half(z)) - .11) * (.93 if not sh.box else 1)
@@ -739,7 +790,7 @@ def details(P, sh, pieces, side, ws, rw, hi):
     # 车牌
     if not s.get('bus'):
         for sg in (1, -1):
-            y = (.40 if sg > 0 else .52) if not c.get('off') else (.62 if sg > 0 else .66)
+            y = (.40 if sg > 0 else sh.plate_y) if not c.get('off') else (.62 if sg > 0 else sh.plate_y)
             if c['cls'] == 'super':
                 y = .33 if sg > 0 else .5
             z = float(cast(f, [(0.0, y)], 'z', sg * (hl + .1), sg * (hl - .5))[0][0][2])
@@ -785,6 +836,23 @@ def details(P, sh, pieces, side, ws, rw, hi):
             zz = s['roof'][-3][0] + .1
             y = float(sh.roof(zz))
             rbox(P, .035, .06, .16, GLOSS if s.get('clad') else PAINT, (0, y + .015, zz), (.12, 0, 0), .015, 2, taper=(.4, .35))
+    # 车标、牌照灯、掀背车的后雨刷
+    if hi and not s.get('bus'):
+        yy = sh.plate_y + (.17 if c['cls'] in ('sedan', 'coupe') else .28)
+        z = cast(f, [(0.0, yy)], 'z', -hl - .1, -hl + .8)
+        if z[1][0]:
+            n = normals(f, z[0], .004)[0]
+            lathe(P, [(0, .006), (.026, .005), (.034, 0), (.034, -.01)], CHROME, tuple(z[0][0]), (float(np.arcsin(np.clip(n[1], -1, 1))), np.pi, 0), n=20, axis='z')
+        for x in (.12, -.12):
+            z = float(cast(f, [(x, sh.plate_y + .083)], 'z', -hl - .1, -hl + .8)[0][0][2])
+            rbox(P, .05, .012, .02, WHITE, (x, sh.plate_y + .083, z - .004), r=.003, seg=1)
+        if rw and c['cls'] not in ('sedan', 'coupe', 'super') and not s.get('bed'):
+            a0 = min(p[1] for p in rw)
+            C, ok = cast(f, [(.02 + .36 * t, a0 + .02 + .05 * np.sin(t * 2.6)) for t in np.linspace(0, 1, 7)], 'z', -hl - .1, sh.mid)
+            if ok.all():
+                C += normals(f, C, .004) * .012
+                tube(P, C, .006, GLOSS, 4)
+                lathe(P, [(0, .02), (.018, .016), (.022, 0)], GLOSS, tuple(C[0]), (0, np.pi, 0), n=12, axis='z')
     # 排气管、扩散器
     if not s.get('bus'):
         y = s['y0'] + (.115 if not s.get('clad') else .03)
@@ -809,6 +877,8 @@ def details(P, sh, pieces, side, ws, rw, hi):
         z = -hl + .17
         y = float(sh.deck(z))
         if k < .2:
+            pass
+        elif k < 0:
             ff = lambda x, yy, zz: smax(smax(np.abs(x) - W * .78, np.abs(yy - y - .035 - .05 * (z + .05 - zz) - .02 * (1 - (x / W) ** 2)) - .014, .01), np.abs(zz - z + .02) - .11, .02)
             mv, mq = mesh(ff, (-W, y - .06, z - .2), (W, y + .14, z + .16), .012)
             mv, mt = kit.decimate(mv, mq, 700 if hi else 160)

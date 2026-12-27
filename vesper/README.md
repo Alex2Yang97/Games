@@ -62,7 +62,7 @@ The game lowers its resolution by itself when the graphics card falls behind. Yo
 ## Development
 `npm test` checks every road surface, all vehicles, the 3D models, the police, saving, both languages and the server, tries the street activities, interiors, lifts, walking animation, flying, diving and the phone, and has a bot play the whole story and all ten favours. To play only some missions, run `ONLY=s4,s5 node --test test/missions.test.js`. Buildings, terrain and sounds are generated in code while the game loads. `public/js/sim` is the simulation and runs without a browser, `public/js/render` draws it, and `public/js/game` holds input, camera, sound and menus.
 
-Models are built with Blender from Python scripts under `tools/`, with three levels of detail each. Vehicles, animals and part of the furniture are original. People start from MakeHuman bodies, clothes and hair; ground and wall textures, leaves, and scanned objects such as benches, hydrants, sofas and barrels come from Poly Haven. All of that material is public domain (CC0) and is listed in [CREDITS.md](CREDITS.md). The results are in `public/models` (45 MB) and `public/textures` (35 MB), so you only need Blender to change them, and the game never downloads anything. To rebuild, use a Python 3.13 environment; the second command downloads the source material (about 200 MB) to `tools/.assets`:
+Models are built with Blender from Python scripts under `tools/`, with three levels of detail each. Animals, part of the furniture and all vehicles but one are original; the Comet supercar is adapted from Khronos' Car Concept (CC BY 4.0). People start from MakeHuman bodies, clothes and hair; ground and wall textures, leaves, and scanned objects such as benches, hydrants, sofas and barrels come from Poly Haven. The rooms you see through windows are furnished with more of those scans and rendered to images with depth. Apart from the Comet, all of that material is public domain (CC0); [CREDITS.md](CREDITS.md) lists everything. The results are in `public/models` (66 MB) and `public/textures` (54 MB), so you only need Blender to change them, and the game never downloads anything. To rebuild, use a Python 3.13 environment; the second command downloads the source material (about 600 MB) to `tools/.assets`:
 
 ```bash
 pip install bpy==5.2.6 numpy pillow scipy
@@ -70,6 +70,7 @@ python tools/fetch.py
 python tools/bake.py all
 python tools/surf.py
 python tools/leaf.py
+python tools/rooms.py
 ```
 
-You can also rebuild one group or one model, for example `python tools/bake.py cars adagio`. The groups are `cars`, `craft`, `ride`, `people`, `life`, `furn`, `props` and `scan` (the Poly Haven objects).
+You can also rebuild one group or one model, for example `python tools/bake.py cars adagio`. The groups are `cars`, `hero` (the Comet), `craft`, `ride`, `people`, `life`, `furn`, `props` and `scan` (the Poly Haven objects).
