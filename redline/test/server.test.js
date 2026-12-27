@@ -18,7 +18,7 @@ test('加入、转发输入、选车、换色、断线重连、踢出', async ()
   a.send({ t: 'join', name: '<b>甲' }); b.send({ t: 'join', name: '乙' });
   const list = await until(() => host.last('roster')?.list.length === 2 && host.last('roster').list, '两人加入'), [pa, pb] = list;
   assert.equal(pa.name, 'b甲'); assert.notEqual(pa.color, pb.color); assert.equal(a.last('you').captain, true);
-  a.ws.send('[0.5,1,0,1,0]'); assert.deepEqual(await until(() => host.got.find(Array.isArray), '输入'), [pa.id, 0.5, 1, 0, 1, 0]);
+  a.ws.send('[0.5,1,0,1,0,1]'); assert.deepEqual(await until(() => host.got.find(Array.isArray), '输入'), [pa.id, 0.5, 1, 0, 1, 0, 1]);
   a.ws.send('[99,1,1]'); assert.equal((await until(() => host.got.filter(Array.isArray)[1], '限幅'))[1], 1);
   a.send({ t: 'car', c: 9 }); a.send({ t: 'car', c: 2 }); await until(() => host.last('roster').list[0].car === 2, '选车'); assert.equal(a.last('you').car, 2);
   b.send({ t: 'go' }); a.send({ t: 'go' }); await until(() => host.last('go'), '房主开始'); assert.equal(host.got.filter((m) => m.t === 'go').length, 1);

@@ -37,15 +37,16 @@ export function drive(c, dt, env) {
   if (c.nitro > 0 && inp.nos && c.hold <= 0 && vf > 5) { burn = 1; c.nitro = Math.max(0, c.nitro - dt / 3.6); }
   c.burn += (burn - c.burn) * Math.min(1, dt * 9);
   const gas = inp.gas || inp.nos ? 1 : 0, brake = inp.brake ? 1 : 0, shift = c.shift > 0 ? 0.25 : 1;
-  if (gas && c.hold <= 0) fxl += Math.min(S.pull, (S.power * env.power) / Math.max(sp, 1)) * shift * (c.flat > 0 ? 0.6 : 1) + c.burn * 8.5;
+  if (gas && c.hold <= 0) fxl += Math.min(S.pull, (S.power * env.power) / Math.max(sp, 1)) * shift * (c.flat > 0 ? 0.6 : 1) * (c.spin > 0 ? 0.72 : 1) + (c.kick > 0 ? 4.5 : 0) + c.burn * 8.5;
   else if (sp > 1) fxl -= 1.6 * Math.sign(vf);
   if (brake) { if (vf > 1.2) fxl -= 17 * mu; else if (!gas) fxl -= vf > -9 ? 6 : 0; }
   if (inp.hand && sp > 1) fxl -= 5.5 * Math.sign(vf);
   fxl -= vf * sp * DRAG + vf * LIN; if (c.hold > 0) fxl -= clamp(vf * 4, -14, 14);
-  // 漂移：手刹，或高速入弯时点刹车，都会让车尾松开一小会儿
+  // 漂移：手刹，或踩着油门点一下刹车，会让车尾松开一小会儿；松开油门再刹车是正常的带刹车入弯
   const kick = inp.hand || (brake && gas) ? 1 : 0;
-  if (brake && !S.bike && !c.wasBrake && Math.abs(want) > 0.35 && sp > 17) c.loose = 0.34; c.wasBrake = brake; c.loose = Math.max(0, c.loose - dt);
-  const rear = (inp.hand ? 0.5 : c.loose > 0 ? 0.6 : 1) * (kick && !inp.hand ? 0.82 : 1) * (1 - slide * (gas ? 0.13 : 0) * S.slide);
+  if (brake && gas && !S.bike && !c.wasBrake && Math.abs(want) > 0.3 && sp > 17) c.loose = 0.34; c.wasBrake = brake; c.loose = Math.max(0, c.loose - dt);
+  const trail = brake && !gas && !inp.hand ? 0.94 : 1; // 循迹刹车：车尾略松，帮着车头转进弯心
+  const rear = (inp.hand ? 0.5 : c.loose > 0 ? 0.6 : trail) * (kick && !inp.hand ? 0.82 : 1) * (1 - slide * (gas ? 0.13 : 0) * S.slide);
   // 轮胎侧向力
   const v0 = Math.max(sp, 3.5), aF = Math.atan2(vr + A * c.w, v0) - delta * (rev ? -1 : 1), aR = Math.atan2(vr - B * c.w, v0);
   const load = clamp(fxl * 0.004, -0.035, 0.05), nF = (B / WB - load), nR = (A / WB + load), circle = Math.sqrt(Math.max(0.35, 1 - (Math.min(1, Math.abs(gas ? Math.min(S.pull, fxl) : brake ? 9 : 0) / lat) ** 2) * 0.28));
@@ -68,7 +69,7 @@ export function drive(c, dt, env) {
   if (sp < 0.4 && !gas && !brake) { c.vx *= 1 - 5 * dt; c.vz *= 1 - 5 * dt; }
   // 给画面用的量：前后/左右加速度、滑移
   c.gx += (fwd - c.gx) * Math.min(1, dt * 9); c.gy += (side - c.gy) * Math.min(1, dt * 9);
-  c.slipR = Math.max(0, Math.abs(aR) - 0.13) * Math.min(1, sp / 8) + (inp.hand && sp > 3 ? 0.4 : 0); c.slipF = brake && sp > 6 ? 0.22 : Math.max(0, Math.abs(aF) - 0.2);
+  c.slipR = Math.max(0, Math.abs(aR) - 0.13) * Math.min(1, sp / 8) + (inp.hand && sp > 3 ? 0.4 : 0) + (c.spin > 0 && gas ? 0.5 : c.kick > 0.5 && gas ? 0.16 : 0); c.slipF = brake && sp > 6 ? 0.22 : Math.max(0, Math.abs(aF) - 0.2);
   finish(c, dt, beta, vf, vr, sp);
 }
 function finish(c, dt, beta, vf, vr, sp) {

@@ -21,7 +21,7 @@ if(vel.w>0.){vec3 d=(viewMatrix*vec4(vel.xyz,0.)).xyz*vel.w;vec3 o=normalize(cro
 gl_Position=projectionMatrix*v;}`, fragmentShader: `varying vec4 c;varying vec3 q;varying float hot,dz;uniform sampler2D uNoise;void main(){float d=length(q.xy);if(hot>0.){float a=(1.-abs(q.x))*smoothstep(1.,.2,abs(q.y));gl_FragColor=vec4(c.rgb*a,0.);return;}if(d>1.)discard;float n=texture2D(uNoise,q.xy*.16+q.z*7.).r*.6+texture2D(uNoise,q.xy*.42+q.z*3.).g*.4;float a=smoothstep(1.,.1,d+(n-.5)*.8)*c.a*smoothstep(1.,4.6,dz);vec3 k=c.rgb*(.72+.5*n+.18*q.y);gl_FragColor=vec4(k*a,a);}` })), 30);
   function spawn(x, y, z, vx, vy, vz, sz, t, r, g, b, a = 0.8, gr = 0, gv = 0, hot = 0, dr = 1.2) { const i = head; head = (head + 1) % N; pos.array.set([x, y, z, sz], i * 4); vel.array.set([vx, vy, vz, hot], i * 4); tone.array.set([r, g, b, a], i * 4); a0[i] = a; life[i] = max[i] = t; grow[i] = gr; grav[i] = gv; drag[i] = dr; }
   const smoke = (x, y, z, vx, vy, vz, sz, t, a, gr, k = 1, tint = [1, 1, 1]) => spawn(x, y, z, vx, vy, vz, sz, t, amb.r * k * tint[0], amb.g * k * tint[1], amb.b * k * tint[2], a, gr, -0.4);
-  const spark = (x, y, z, vx, vy, vz, t = 0.5, k = 1) => spawn(x, y, z, vx, vy, vz, 0.012, t, 14 * k, 6.5 * k, 1.8 * k, 1, 0, 11, 0.02, 0.6);
+  const spark = (x, y, z, vx, vy, vz, t = 0.5, k = 1) => spawn(x, y, z, vx, vy, vz, 0.0075, t, 14 * k, 6.5 * k, 1.8 * k, 1, 0, 11, 0.02, 0.6);
 
   // ---- 车底：解析的软阴影（朝太阳方向投影一个圆角盒）、车灯照亮路面、尾灯映红 ----
   const D = 60, g2 = quad(), dm = [0, 1, 2, 3].map((k) => { const a = dyn(D, 4); g2.setAttribute('m' + k, a); return a; }), dq = dyn(D, 4), dl = dyn(D, 4); g2.setAttribute('box', dq); g2.setAttribute('lit', dl); let dn = 0; const sunK = P.shadow ? Math.min(1, s.k / 2.2) : 0;

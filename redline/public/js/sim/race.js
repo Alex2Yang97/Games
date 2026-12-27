@@ -2,19 +2,22 @@
 import { gap, wrap } from './track.js';
 import { drive, newState, SPECS, TOP, turnTo } from './car.js';
 import { racer, cop } from './ai.js';
+import { racingLine, lineSpeed } from './line.js';
 export { gap } from './track.js';
 export const DT = 1 / 120, MAX_COPS = 4;
 export const POINTS = [15, 12, 10, 8, 6, 4, 3, 2];
 export const rng = (s) => () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), P = {}, Q = {};
+export const REV = [0.66, 0.86]; // 完美起步的转速区间
 const GRAV = 15, MASS = { sedan: 1.05, suv: 1.3, van: 1.4, truck: 2.6 };
 
 export class Race {
   // entrants: [{id,name,color,spec,bot,skill}]；police: 0 关 / 1 普通 / 2 疯狂
-  constructor(track, entrants, { laps = 2, seed = 1, police = 1, traffic = true, assist = true } = {}) {
-    this.track = track; this.laps = laps; this.rand = rng(seed); this.t = 0; this.phase = 'countdown'; this.count = 3.6; this.police = police; this.assist = assist;
+  constructor(track, entrants, { laps = 2, seed = 1, police = 1, traffic = true, assist = true, mode = 'race' } = {}) {
+    if (mode === 'time') { police = 0; traffic = assist = false; } this.mode = mode; // time：计时赛，互不碰撞，按最快单圈排名
+    this.track = track; this.laps = laps; this.rand = rng(seed); this.marks = Math.max(24, Math.round(track.length / 25)); this.t = 0; this.phase = 'countdown'; this.count = 3.6; this.police = police; this.assist = assist;
     this.events = []; this.props = []; this.ranking = []; this.rankTimer = 0; this.firstDone = null; this.heat = 0; this.blockAt = 38; this.copAt = police > 1 ? 9 : 16;
-    track.limit ??= track.speedLimit(17.5, 13);
+    track.line ??= racingLine(track); track.limit ??= lineSpeed(track);
     this.mu = track.def.place === 'city' ? 0.95 : track.def.place === 'alpine' ? 0.97 : 1;
     this.cars = []; entrants.forEach((e, i) => this.add(e, i));
     this.racers = this.cars.slice();
@@ -26,10 +29,10 @@ export class Race {
   add(e, i) {
     const T = this.track, row = Math.floor(i / 2), s = wrap(-12 - row * 9 - (i % 2) * 4, T.length), d = i % 2 ? 2.6 : -2.6, spec = SPECS[e.spec] || SPECS[0];
     const c = Object.assign(newState(spec), { i: this.cars.length, id: e.id, name: e.name, color: e.color, specId: e.spec || 0, bot: !!e.bot, cop: !!e.cop, skill: e.skill || 0.95, lane: (i % 3) - 1, think: this.rand() * 4, nosOn: 0, auto: false, out: false,
-      lap: -1, prog: -12 - row * 9 - (i % 2) * 4, best: 0, done: null, rank: i + 1, nitro: 0.35, drift: 0, driftT: 0, combo: 0, top: 0, driftSum: 0, downs: 0, busts: 0, arrest: 0, safe: 0, stuck: 0, wrong: 0, scrape: 0, slip: 0, hp: 1, seenT: {}, mode: 'race', target: null });
+      lap: -1, prog: -12 - row * 9 - (i % 2) * 4, best: 0, done: null, rank: i + 1, nitro: 0.35, drift: 0, driftT: 0, combo: 0, top: 0, driftSum: 0, downs: 0, busts: 0, arrest: 0, safe: 0, stuck: 0, wrong: 0, scrape: 0, slip: 0, kick: 0, spin: 0, rough: 0, err: 0, dmg: [0, 0, 0, 0], laps: [], bestLap: null, lapAt: 0, log: new Float64Array(this.marks * (this.laps + 1)).fill(-1), bestLog: null, logN: 0, rec: [], bestRec: null, recN: 0, hp: 1, seenT: {}, mode: 'race', target: null });
     this.put(c, s, d); this.cars.push(c); return c;
   }
-  put(c, s, d, v = 0) { const T = this.track; T.at(s, P); c.s = wrap(s, T.length); c.d = d; c.x = c.px = P.x + P.nx * d; c.z = c.pz = P.z + P.nz * d; c.y = c.py = P.y - d * P.bank; c.yaw = c.pyaw = Math.atan2(P.tx, P.tz); c.vx = P.tx * v; c.vz = P.tz * v; c.vy = c.w = c.wheel = c.slideDir = 0; c.vf = v; c.air = 0; c.jump = true; }
+  put(c, s, d, v = 0) { const T = this.track; T.at(s, P); c.s = wrap(s, T.length); c.d = d; c.x = c.px = P.x + P.nx * d; c.z = c.pz = P.z + P.nz * d; c.y = c.py = P.y - d * P.bank; c.yaw = c.pyaw = Math.atan2(P.tx, P.tz); c.vx = P.tx * v; c.vz = P.tz * v; c.vy = c.w = c.wheel = c.slideDir = 0; c.vf = v; c.air = 0; c.aimD = d; c.jump = true; }
   ground(s, d) { const o = this.track.at(s, P); return o.y - d * o.bank; }
   newTraffic(o) { const r = this.rand, kind = r() < 0.16 ? 'truck' : r() < 0.3 ? 'van' : r() < 0.45 ? 'suv' : 'sedan'; return Object.assign(o, { kind, long: kind === 'truck', hl: { truck: 3.9, van: 2.5, suv: 2.3, sedan: 2.25 }[kind], v0: (o.dir > 0 ? 17 : 19) + r() * 6 - (kind === 'truck' ? 4 : 0), v: 18, paint: Math.floor(r() * 8), on: true, loose: 0, x: 0, y: 0, z: 0, yaw: 0, px: 0, py: 0, pz: 0, pyaw: 0, vx: 0, vz: 0, w: 0, lane: o.d, braking: 0, fresh: true }); }
 
@@ -37,7 +40,7 @@ export class Race {
     for (const c of this.cars) { c.px = c.x; c.py = c.y; c.pz = c.z; c.pyaw = c.yaw; c.jump = false; }
     for (const o of this.traffic) { o.px = o.x; o.py = o.y; o.pz = o.z; o.pyaw = o.yaw; }
     for (const o of this.props) { o.px = o.x; o.py = o.y; o.pz = o.z; o.pyaw = o.yaw; }
-    if (this.phase === 'countdown') { this.count -= dt; const n = Math.ceil(this.count); if (n !== this.lastN && n > 0 && n <= 3) this.emit({ type: 'count', n }); this.lastN = n; if (this.count <= 0) { this.phase = 'race'; this.emit({ type: 'go' }); } else { for (const c of this.cars) c.rpm += ((c.in.gas ? 0.75 + 0.1 * Math.sin(this.count * 30) : 0.2) - c.rpm) * dt * 6; this.moveTraffic(dt); return; } }
+    if (this.phase === 'countdown') { this.count -= dt; const n = Math.ceil(this.count); if (n !== this.lastN && n > 0 && n <= 3) this.emit({ type: 'count', n }); this.lastN = n; if (this.count <= 0) { this.phase = 'race'; this.emit({ type: 'go' }); for (const c of this.racers) this.launch(c); } else { for (const c of this.cars) this.rev(c, dt); this.moveTraffic(dt); return; } }
     this.t += dt; if (this.police) this.runPolice(dt);
     for (const c of this.cars) {
       if (c.out) continue;
@@ -48,21 +51,25 @@ export class Race {
     }
     this.moveTraffic(dt); this.moveProps(dt); this.collide();
     if ((this.rankTimer -= dt) <= 0) { this.rankTimer = 0.1; this.rank(); }
-    if (this.firstDone !== null && this.phase === 'race') { const open = this.racers.filter((c) => !c.bot && c.done === null); if (!open.length && this.t - this.lastDone > 3 || this.timeLeft <= 0) { this.phase = 'over'; this.emit({ type: 'over' }); } }
+    if (this.firstDone !== null && this.phase === 'race') { const open = this.racers.filter((c) => !c.bot && c.done === null), all = this.mode === 'time' && open.length; if (!open.length && this.t - this.lastDone > 3 || this.timeLeft <= (all ? -60 : 0)) { this.phase = 'over'; this.emit({ type: 'over' }); } }
   }
+  // 起步：倒计时里踩油门转速会爬升，亮绿灯那一刻落在绿区就是完美起步；一直踩到底会打滑
+  rev(c, dt) { if (c.bot || c.auto) { c.rpm += ((c.think > 1.4 ? 0.8 : 0.95) - c.rpm) * dt * 2; return; } c.rpm = c.in.gas || c.in.nos ? Math.min(1, c.rpm + dt * 0.62) : Math.max(0.2, c.rpm - dt * 0.9); if (c.rpm >= 1) c.rpm = 0.95; }
+  launch(c) { const good = c.bot || c.auto ? c.think > 1.4 : c.rpm >= REV[0] && c.rpm <= REV[1]; if (good) { c.kick = 1.1; c.nitro = Math.min(1, c.nitro + 0.1); } else if (c.rpm > REV[1]) c.spin = 0.9; if (!c.bot) this.emit({ type: 'launch', car: c.i, good, late: c.rpm < REV[0] }); }
   get timeLeft() { return this.firstDone === null ? null : 40 - (this.t - this.firstDone); }
 
   move(c, dt) {
     const T = this.track, L = T.length; c.hold = Math.max(0, c.hold - dt); c.safe = Math.max(0, c.safe - dt); c.flat = Math.max(0, c.flat - dt); c.scrape = Math.max(0, c.scrape - dt);
     let power = 1; if (c.cop) power = 1.12; else if (this.assist && c.done === null && this.lead) power = 1 + clamp((this.lead - c.prog - 40) / 2200, 0, 0.12); if (c.slip > 0) power += 0.14 * c.slip;
-    if (c.down > 0) { this.tumble(c, dt); if (c.down <= 0) return; } else drive(c, dt, { mu: this.mu, power });
+    c.kick = Math.max(0, c.kick - dt); c.spin = Math.max(0, c.spin - dt); const off = !c.air && !c.cop && Math.abs(c.d) > T.half + 0.15; c.rough += ((off ? 1 : 0) - c.rough) * Math.min(1, dt * 12); // 压上路肩：抓地变差、车身发抖
+    if (c.down > 0) { this.tumble(c, dt); if (c.down <= 0) return; } else drive(c, dt, { mu: this.mu * (off ? 0.86 : 1), power });
     c.x += c.vx * dt; c.z += c.vz * dt;
     const s0 = c.s; T.locate(c.x, c.z, c.s, Q); let ds = gap(Q.s, s0, L); if (Math.abs(ds) > 12) ds = 0; c.s = Q.s; c.d = Q.d; c.prog += ds;
     // 护栏
     const lim = T.edge - c.spec.r + 0.05;
     if (Math.abs(c.d) > lim) { T.at(c.s, P); const sg = Math.sign(c.d), nx = P.nx * sg, nz = P.nz * sg, over = Math.abs(c.d) - lim, vn = c.vx * nx + c.vz * nz; c.x -= nx * over; c.z -= nz * over; c.d = lim * sg;
       if (vn > 0) { const j = vn * 1.22; c.vx -= nx * j; c.vz -= nz * j; const vt = c.vx * P.tx + c.vz * P.tz, along = Math.atan2(P.tx, P.tz) + (vt < 0 ? Math.PI : 0), off = turnTo(along - c.yaw); // 车身顺着护栏摆正
-        if (Math.abs(off) < 1.3) { c.yaw += off * Math.min(1, dt * (5 + vn * 0.9)); c.w *= 0.9; } const f = 1 - Math.min(0.32, vn * 0.011) - dt * 0.35; c.vx *= f; c.vz *= f; c.scrape = 0.09; if (vn > 2) c.slideDir = 0; if (vn > 3.5) { this.emit({ type: 'wall', car: c.i, power: vn, side: sg }); if (vn > (c.spec.fall || 99) * 0.95) this.spill(c, sg); if (c.cop && vn > 16) this.hurt(c, vn * 0.011, null); } } }
+        if (Math.abs(off) < 1.3) { c.yaw += off * Math.min(1, dt * (5 + vn * 0.9)); c.w *= 0.9; } const f = 1 - Math.min(0.32, vn * 0.011) - dt * 0.35; c.vx *= f; c.vz *= f; c.scrape = 0.09; if (vn > 2) c.slideDir = 0; if (vn > 3.5) { this.emit({ type: 'wall', car: c.i, power: vn, side: sg }); this.dent(c, nx, nz, vn); if (vn > (c.spec.fall || 99) * 0.95) this.spill(c, sg); if (c.cop && vn > 16) this.hurt(c, vn * 0.011, null); } } }
     // 高度：腾空后按重力下落
     const g = this.ground(c.s, c.d), slopeV = (g - c.groundY) / dt; c.groundY ??= g;
     if (c.air > 0 || c.y > g + 0.02) { c.vy -= GRAV * dt; c.y += c.vy * dt; if (c.y <= g) { const hit = Number.isFinite(slopeV) ? slopeV - c.vy : 0; if (hit > 3.5) this.emit({ type: 'land', car: c.i, power: hit }); c.y = g; c.air = 0; c.vy = Math.max(-20, Math.min(20, slopeV || 0)); } else c.air += dt; }
@@ -70,8 +77,12 @@ export class Race {
     c.groundY = g;
     if (c.cop) { this.copState(c, dt); return; }
 
-    // 圈数
-    const lap = Math.floor(c.prog / L); if (lap > c.lap && c.done === null) { if (c.lap >= 0 || lap > 0) this.emit({ type: 'lap', car: c.i, lap }); c.lap = lap; if (lap >= this.laps) this.finish(c); }
+    // 圈数。真人的行车轨迹每 0.1 秒记一次，用来放幽灵车
+    if (!c.bot && c.done === null && c.lap >= 0 && this.t - c.lapAt >= c.rec.length / 40) c.rec.push(c.x, c.y, c.z, c.yaw);
+    if (c.done === null && c.prog > 0) { const n = Math.floor((c.prog / L) * this.marks); if (n >= c.logN && n < c.log.length) { while (c.logN <= n) c.log[c.logN++] = this.t; } }
+    const lap = Math.floor(c.prog / L); if (lap > c.lap && c.done === null) {
+      let time = null, best = false; if (lap > 0 && c.lap >= 0) { const at = this.t - Math.min(dt, (c.prog - lap * L) / Math.max(1, c.vf)); time = at - c.lapAt; c.lapAt = at; c.laps.push(time); best = c.bestLap === null || time < c.bestLap; if (best) { c.bestLap = time; const a = (lap - 1) * this.marks, t0 = at - time; c.bestLog = c.log.slice(a, a + this.marks).map((v) => v - t0); c.bestRec = c.rec; } c.rec = []; }
+      if (c.lap >= 0 || lap > 0) this.emit({ type: 'lap', car: c.i, lap, time, best }); c.lap = lap; if (lap >= this.laps) this.finish(c); }
     T.at(c.s, P); const along = c.vx * P.tx + c.vz * P.tz, kmh = c.vf; c.wrong = along < -4 ? c.wrong + dt : 0; if (kmh > c.top) c.top = kmh;
     c.stuck = c.done === null && c.hold <= 0 && c.down <= 0 && this.t > 5 && (Math.abs(along) < 2.2 && (c.in.gas || c.bot || c.auto) || c.wrong > 0) ? c.stuck + dt : 0; if (c.stuck > 2.4) this.respawn(c);
     // 氮气来源：漂移、尾流、逆行、擦身而过
@@ -85,6 +96,12 @@ export class Race {
     if (c.vf > 26 && T.lanes.some(([d, dir]) => dir < 0 && Math.abs(c.d - d) < 1.9)) { c.oncoming = (c.oncoming || 0) + dt; c.nitro = Math.min(1, c.nitro + dt * 0.07); } else c.oncoming = 0;
     if (c.vf > 22) for (const o of this.traffic) { if (!o.on || o.loose) continue; const a = gap(o.s, c.s, L), was = o.near?.[c.i]; (o.near ??= {})[c.i] = a; if (was > 0 && a <= 0 && was - a < 8) { const m = Math.abs(o.d - c.d); if (m < 2.1 + c.spec.r && m > 0.4 + c.spec.r) { c.nitro = Math.min(1, c.nitro + 0.11); this.emit({ type: 'near', car: c.i, tight: m < 1.35 + c.spec.r }); } } }
   }
+  // 和另一辆车差多少秒：比较两车经过同一个计时点的时刻。正数表示 a 落后于 b
+  gapTime(a, b) { const n = Math.min(a.logN, b.logN) - 1; return n < 0 ? null : a.log[n] - b.log[n]; }
+  // 本圈比参考圈（默认自己的最快圈）快还是慢；负数是更快
+  delta(c, ref = c.bestLog) { if (!ref || c.lap < 0 || c.done !== null) return null; const n = c.logN - 1 - c.lap * this.marks; return n < 1 || n >= ref.length ? null : c.log[c.logN - 1] - c.lapAt - ref[n]; }
+  // 车损只影响外观：记在前、后、左、右四个方向上。n 指向碰撞的来向
+  dent(c, nx, nz, hit) { if (hit < 4) return; const f = Math.sin(c.yaw) * nx + Math.cos(c.yaw) * nz, r = -Math.cos(c.yaw) * nx + Math.sin(c.yaw) * nz, k = Math.min(0.3, (hit - 3) * 0.018), D = c.dmg; if (Math.abs(f) > 0.45) D[f > 0 ? 0 : 1] = Math.min(1, D[f > 0 ? 0 : 1] + k * Math.abs(f)); if (Math.abs(r) > 0.45) D[r > 0 ? 3 : 2] = Math.min(1, D[r > 0 ? 3 : 2] + k * Math.abs(r)); }
   finish(c) { c.done = this.t; this.lastDone = this.t; if (this.firstDone === null && !c.bot) this.firstDone = this.t; else if (this.firstDone === null) this.firstDone = this.t; c.lap = this.laps; if (c.drift > 22) c.driftSum += c.drift; c.drift = 0; this.rank(); this.emit({ type: 'finish', car: c.i, rank: c.rank }); }
   respawn(c, v = 18) { const T = this.track; let d = 0, best = -1; for (const x of [0, -2.6, 2.6, -5, 5]) { let m = 99; for (const o of [...this.cars, ...this.traffic, ...this.props]) if (o !== c && !o.out && Math.abs(gap(o.s, c.s, T.length)) < 14) m = Math.min(m, Math.abs(o.d - x)); if (m > best + 0.5) { best = m; d = x; } } const g = c.groundY; this.put(c, c.s, d, v); c.groundY = undefined; c.hold = c.down = 0; c.stuck = c.wrong = 0; c.safe = 2; c.arrest = 0; c.drift = 0; this.emit({ type: 'respawn', car: c.i }); }
   // 摩托摔车：人车沿路面滑行，停稳后扶起来继续
@@ -143,7 +160,7 @@ export class Race {
 
   // ---- 碰撞：每辆车由前后两个圆组成 ----
   collide() {
-    const L = this.track.length, cars = this.cars;
+    const L = this.track.length, cars = this.cars; if (this.mode === 'time') return;
     for (let i = 0; i < cars.length; i++) { const a = cars[i]; if (a.out || a.down > 0) continue;
       for (let j = i + 1; j < cars.length; j++) { const b = cars[j]; if (b.out || b.down > 0 || Math.abs(gap(a.s, b.s, L)) > 7 || Math.abs(a.y - b.y) > 2.5) continue; this.bump(a, b, a.spec.mass, b.spec.mass); }
       for (const o of this.traffic) if (o.on && Math.abs(gap(a.s, o.s, L)) < 9) this.bump(a, o, a.spec.mass, MASS[o.kind], o.hl);
@@ -159,6 +176,7 @@ export class Race {
     a.x -= nx * pen * (mb / tm); a.z -= nz * pen * (mb / tm); if (!b.spec && !b.loose && !b.hit) { /* 车流和路障第一次被撞后才变成自由物体 */ } else { b.x += nx * pen * (ma / tm); b.z += nz * pen * (ma / tm); }
     const rv = (b.vx - a.vx) * nx + (b.vz - a.vz) * nz; if (rv >= 0) return; const im = 1 / ma, jm = 1 / mb, J = (-1.28 * rv) / (im + jm), hit = -rv;
     a.vx -= nx * J * im; a.vz -= nz * J * im; b.vx += nx * J * jm; b.vz += nz * J * jm;
+    if (hit > 4) { if (a.dmg) this.dent(a, nx, nz, hit); if (b.dmg) this.dent(b, -nx, -nz, hit); }
     // 偏心撞击带来旋转。a.w 向右为正，yaw 向左为正，所以符号相反
     const ta = (sa * pa) * nz - (ca * pa) * nx, tb = (sb * pb) * nz - (cb * pb) * nx; const spin = 0.2; if (a.w !== undefined) a.w += clamp(ta * J * im * spin * (a.spec ? 1 : -1), -1.7, 1.7); if (b.spec) b.w -= clamp(tb * J * jm * spin, -1.7, 1.7); else b.w = (b.w || 0) + clamp(tb * J * jm * 0.35, -4, 4);
     if (!b.spec) { if (b.kind === 'police' ? !b.hit : !b.loose) { if (hit > 2.2 || b.kind === 'police') { if (b.kind === 'police' && !('lane' in b)) { b.hit = 0.01; b.gy = b.y; b.vy = 0; } else b.loose = 0.01; } } }
@@ -167,10 +185,10 @@ export class Race {
     const tough = S ? 1.5 : 1; if (A.fall && hit > A.fall * tough) this.spill(a, nx * ca - nz * sa > 0 ? -1 : 1); if (S?.fall && hit > S.fall * tough) this.spill(b, nx * cb - nz * sb > 0 ? 1 : -1);
   }
 
-  rank() { const r = this.racers; this.ranking = r.slice().sort((a, b) => (a.done !== null || b.done !== null ? (a.done ?? 1e9) - (b.done ?? 1e9) || b.prog - a.prog : b.prog - a.prog)); this.ranking.forEach((c, i) => { c.rank = i + 1; }); this.lead = this.ranking.find((c) => c.done === null)?.prog ?? 0; }
+  rank() { const r = this.racers; this.ranking = r.slice().sort((a, b) => (this.mode === 'time' ? (a.bestLap ?? 1e9) - (b.bestLap ?? 1e9) || b.prog - a.prog : 0) || (a.done !== null || b.done !== null ? (a.done ?? 1e9) - (b.done ?? 1e9) || b.prog - a.prog : b.prog - a.prog)); this.ranking.forEach((c, i) => { c.rank = i + 1; }); this.lead = this.ranking.find((c) => c.done === null)?.prog ?? 0; }
   // 名次分 + 三个单项奖
   results() {
-    this.rank(); const out = this.ranking.map((c, i) => ({ id: c.id, i: c.i, rank: i + 1, time: c.done, quit: !!c.quit, points: c.quit ? 0 : POINTS[i] || 1, awards: [], top: c.top, drift: Math.round(c.driftSum * 10), downs: c.downs, busts: c.busts }));
-    const give = (key, name, min) => { const b = out.filter((r) => !r.quit).reduce((a, r) => (r[key] > (a?.[key] ?? min) ? r : a), null); if (b) { b.points += 2; b.awards.push(name); } }; give('top', '极速王', 0); give('drift', '漂移王', 0); give('downs', '克星', 0); return out;
+    this.rank(); const out = this.ranking.map((c, i) => ({ id: c.id, i: c.i, rank: i + 1, time: c.done, lap: c.bestLap, dmg: c.dmg.reduce((a, b) => a + b, 0), quit: !!c.quit, points: c.quit ? 0 : POINTS[i] || 1, awards: [], top: c.top, drift: Math.round(c.driftSum * 10), downs: c.downs, busts: c.busts }));
+    const give = (key, name, min) => { const b = out.filter((r) => !r.quit).reduce((a, r) => (r[key] > (a?.[key] ?? min) ? r : a), null); if (b) { b.points += 2; b.awards.push(name); } }; give('top', '极速王', 0); if (this.mode !== 'time') { const b = out.filter((r) => !r.quit && r.lap).reduce((a, r) => (!a || r.lap < a.lap ? r : a), null); if (b) { b.points += 2; b.awards.push('最快圈'); } } give('drift', '漂移王', 0); give('downs', '克星', 0); return out;
   }
 }

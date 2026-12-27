@@ -20,8 +20,15 @@ A recent computer is recommended; the game was developed on an M3 Pro.
 | Nitro | Slide the right thumb up | Left Shift | Right Shift |
 | Brake, reverse | Hold 刹车 with the left thumb | S | ↓ |
 | Handbrake drift | Slide the left thumb up | Space | / |
+| Change camera (near, far, bonnet) | Tap 视角 | C | . |
+| Look back | Hold 回看 | Q | , |
 
 Phones without tilt sensors switch to touch steering. Drifts, near misses, driving against traffic and wrecking police cars all refill nitro. Tucking in behind another car gives a slipstream boost.
+
+- Normal cornering: lift off the gas, then brake, for the most grip. Tapping the brake while still on the gas kicks the tail out.
+- Launch: holding the gas during the countdown raises the revs. Be in the green part of the rev counter when the race starts for a faster launch; too many revs spin the tyres.
+- Corner signs: 150, 100 and 50 are the metres left before the corner, and red arrow boards stand on the outside of it. The guide line on the road turns red when you should brake. In the lobby it can be off, shown only when you need to brake, or always on.
+- The shoulder has less grip. Dents and scratches are only cosmetic.
 
 ## Vehicles
 | In game | What it is like |
@@ -37,13 +44,18 @@ Phones without tilt sensors switch to touch steering. Drifts, near misses, drivi
 
 Motorbikes lean into corners, and hard leaning earns nitro the way drifting does. A heavy hit throws the rider off; after about two seconds the bike is back up and moving.
 
+## Time attack
+Set 玩法 to 计时赛 in the lobby: no police, no traffic, cars pass through each other, and the ranking goes by fastest lap. A see-through ghost car replays the track record, then your own best lap once you have set one. A green minus next to the lap time means you are ahead of it.
+
+Lap records and their driving lines are kept in the computer's browser. Both modes can set a record, and mirrored tracks have their own.
+
 ## Police
 Police cars chase, ram and push you into walls, and set up roadblocks and spike strips ahead. The arrest bar fills while you are slow next to a police car or keep getting rammed; when it is full you are held for 3 seconds. Wrecking a police car gives a lot of nitro. The lobby setting is off, normal or crazy.
 
 ## Tracks and scoring
 Five tracks: a rainy downtown at night, a sunset coast road, a misty forest, a red-rock canyon and a harbour at dusk. A track that comes up again in the same match is mirrored.
 
-A match is 1, 3, 5 or 8 rounds of 1–3 laps. Each round pays 15, 12, 10, 8, 6, 4, 3, 2 points by position, plus 2 each for the highest speed, the most drifting and the most police cars wrecked. The last round can count double.
+A match is 1, 3, 5 or 8 rounds of 1–3 laps. Each round pays 15, 12, 10, 8, 6, 4, 3, 2 points by position, plus 2 each for the fastest lap, the highest speed, the most drifting and the most police cars wrecked (time attack only pays for speed and drifting). The last round can count double. Turn off 落后追赶 in the lobby to stop cars that are behind from getting extra speed.
 
 ## Leaving early
 - Players: 菜单 → 退出比赛 on the phone. The screen splits again for whoever is left, and you can rejoin for the next round.

@@ -4,8 +4,9 @@ import assert from 'node:assert/strict';
 import { buildTrack } from '../public/js/sim/track.js';
 import { TRACKS, mirror } from '../public/js/sim/tracks.js';
 import { SPECS } from '../public/js/sim/car.js';
+import { racingLine, lineSpeed } from '../public/js/sim/line.js';
 import { CARS } from '../public/js/shared.js';
-import { Race, DT, POINTS, MAX_COPS } from '../public/js/sim/race.js';
+import { Race, DT, REV, POINTS, MAX_COPS } from '../public/js/sim/race.js';
 const field = (n, bot = true, first = 0) => Array.from({ length: n }, (_, i) => ({ id: 'b' + i, name: 'b' + i, color: i, spec: (i + first) % SPECS.length, bot, skill: 0.9 + i * 0.015 }));
 const run = (r, secs, each) => { const seen = {}; for (let n = 0; n < secs / DT && r.phase !== 'over'; n++) { each?.(r, n); r.step(DT); for (const e of r.events) (seen[e.type] ||= []).push(e); r.events.length = 0; } return seen; };
 
@@ -14,7 +15,7 @@ for (const d of TRACKS) test(`${d.name}：电脑能跑完，车不会飞出赛�
     const T = buildTrack(def), r = new Race(T, field(6, true, d === def ? 0 : 2), { laps: 1, seed: 7, police: 1, traffic: true });
     const seen = run(r, 240, (q, n) => { if (n % 30) return; for (const c of q.cars) { assert.ok(Number.isFinite(c.x + c.y + c.z + c.yaw + c.vx + c.w), '坏数值'); if (!c.out && !c.cop) assert.ok(Math.abs(c.d) < T.half + 6, `${c.name} 离开赛道 ${c.d}`); } });
     assert.equal(r.phase, 'over'); assert.ok(seen.finish?.length >= 1); assert.ok(r.cars.filter((c) => c.cop).length <= MAX_COPS);
-    const res = r.results(); assert.equal(res.length, 6); assert.deepEqual(res.map((x) => x.rank), [1, 2, 3, 4, 5, 6]); assert.ok(res[0].points >= POINTS[0]); assert.ok(res.reduce((a, x) => a + x.points, 0) <= POINTS.slice(0, 6).reduce((a, b) => a + b) + 6);
+    const res = r.results(); assert.equal(res.length, 6); assert.deepEqual(res.map((x) => x.rank), [1, 2, 3, 4, 5, 6]); assert.ok(res[0].points >= POINTS[0]); assert.ok(res.reduce((a, x) => a + x.points, 0) <= POINTS.slice(0, 6).reduce((a, b) => a + b) + 8);
   }
 });
 test('同样的种子和输入，结果完全一样', () => {
@@ -40,4 +41,18 @@ test('摩托车摔倒后会自己扶起来继续跑，汽车不会摔倒', () =>
   const T = buildTrack(TRACKS[3]), bike = SPECS.findIndex((s) => s.bike), r = new Race(T, [bike, 0].map((spec, i) => ({ id: 'p' + i, name: 'p' + i, color: i, spec, bot: true, skill: 0.95 })), { laps: 2, seed: 4, police: 0, traffic: false }), [b, c] = r.racers;
   run(r, 14); assert.ok(b.vf > 20); b.safe = c.safe = 0; r.spill(b, 1); r.spill(c, 1); assert.ok(b.down > 0); assert.ok(!(c.down > 0));
   const s0 = b.prog ?? b.s; run(r, 6, () => assert.ok(Math.abs(b.d) < T.half + 6 && Number.isFinite(b.x + b.z + b.yaw))); assert.ok(!(b.down > 0), '没有扶起来'); assert.ok(b.vf > 15, '扶起来后没有继续跑'); assert.ok((b.prog ?? b.s) > s0);
+});
+
+test('赛车线留在路面内，比沿路中间更直；弯前限速提前降下来', () => {
+  for (const d of TRACKS) { const T = buildTrack(d); T.line = racingLine(T); const v = lineSpeed(T); let a = 0, b = 0; for (let i = 0; i < T.N; i++) { assert.ok(Math.abs(T.line.d[i]) < T.half, d.name); a += T.line.k[i] ** 2; b += T.k[i] ** 2; const n = v[(i + 1) % T.N]; assert.ok(v[i] ** 2 <= n ** 2 + 2 * 30 * T.step, `${d.name} 限速突降`); } assert.ok(a < b, d.name); }
+});
+test('电脑车手单独跑不擦墙', () => { for (const d of TRACKS) { const r = new Race(buildTrack(d), [{ id: 'a', name: 'a', color: 0, spec: 0, bot: true, skill: 1 }], { laps: 2, seed: 5, police: 0, traffic: false }), seen = run(r, 220); assert.ok(r.racers[0].done, d.name); assert.ok((seen.wall?.length || 0) <= 1, `${d.name} 擦墙 ${seen.wall?.length}`); } });
+test('起步：转速在绿区得到推力，过高会打滑', () => {
+  const go = (hold) => { const r = new Race(buildTrack(TRACKS[3]), field(1, false), { laps: 1, seed: 1, police: 0, traffic: false }), c = r.racers[0], seen = {}; for (let n = 0; n < 9 / DT; n++) { c.in.gas = r.phase !== 'countdown' || r.count < hold; r.step(DT); for (const e of r.events) (seen[e.type] ||= []).push(e); r.events.length = 0; if (r.phase === 'race' && r.t > 2) break; } return [seen.launch[0].good, c.vf]; };
+  const [good, v1] = go(((REV[0] + REV[1]) / 2 - 0.2) / 0.62), [late, v2] = go(0), [over, v3] = go(3); assert.equal(good, true); assert.equal(late, false); assert.equal(over, false); assert.ok(v1 > v2 + 1 && v2 > v3, `${v1} ${v2} ${v3}`);
+});
+test('计时赛：没有警车和车流，车互不相撞，按最快圈排名，轨迹可供幽灵车使用', () => {
+  const r = new Race(buildTrack(TRACKS[0]), field(3, false), { laps: 2, seed: 3, police: 2, traffic: true, mode: 'time' }); assert.equal(r.traffic.length, 0); const seen = run(r, 400, (q) => { for (const c of q.racers) c.auto = true; });
+  assert.equal(r.phase, 'over'); assert.ok(!(seen.crash || []).some((e) => e.other >= 0)); assert.ok(r.cars.every((c) => !c.cop)); const res = r.results(), laps = res.map((x) => x.lap); assert.deepEqual(laps, [...laps].sort((a, b) => a - b));
+  for (const c of r.racers) { assert.equal(c.laps.length, 2); assert.equal(c.bestLap, Math.min(...c.laps)); assert.ok(Math.abs(c.bestRec.length / 40 - c.bestLap) < 0.3, '轨迹长度与圈速对不上'); assert.ok(c.bestLog.every((v, i, a) => !i || v >= a[i - 1])); }
 });

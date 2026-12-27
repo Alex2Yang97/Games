@@ -65,8 +65,8 @@ function attachPad(token, send, close) {
   return p;
 }
 function onPad(p, m) {
-  if (Array.isArray(m)) { // [方向, 油门, 刹车, 氮气, 手刹]：每秒几十条，走最短路径
-    if (p.online && Number.isFinite(m[0])) toHost(`["${p.id}",${Math.max(-1, Math.min(1, m[0])).toFixed(3)},${m[1] ? 1 : 0},${m[2] ? 1 : 0},${m[3] ? 1 : 0},${m[4] ? 1 : 0}]`);
+  if (Array.isArray(m)) { // [方向, 油门, 刹车, 氮气, 手刹, 回看]：每秒几十条，走最短路径
+    if (p.online && Number.isFinite(m[0])) toHost(`["${p.id}",${Math.max(-1, Math.min(1, m[0])).toFixed(3)},${m[1] ? 1 : 0},${m[2] ? 1 : 0},${m[3] ? 1 : 0},${m[4] ? 1 : 0},${m[5] ? 1 : 0}]`);
     return;
   }
   if (!m || typeof m !== 'object') return;
@@ -87,6 +87,7 @@ function onPad(p, m) {
     const c = m.c | 0;
     if (phase === 'lobby' && c >= 0 && c < MAX && !roster().some((q) => q !== p && q.color === c)) { p.color = c; announce(); }
   } else if (m.t === 'car') { if (phase !== 'race' && m.c >= 0 && m.c < CARS) { p.car = m.c | 0; announce(); } }
+  else if (m.t === 'cam') toHost({ t: 'cam', id: p.id }); // 切换自己那一格的视角
   else if (m.t === 'go') { if (roster().find((q) => q.kind === 'pad' && q.online) === p) toHost({ t: 'go' }); }
   else if (m.t === 'end') { if (roster().find((q) => q.kind === 'pad' && q.online) === p) toHost({ t: 'end' }); } // 只有房主能结束整场
   else if (m.t === 'leave') { pads.delete(p.token); p.online = false; lastPadState.delete(p.id); toHost({ t: 'left', id: p.id }); announce(); }

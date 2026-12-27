@@ -7,10 +7,12 @@ import { PLACES } from './places.js';
 import { makeSky } from './sky.js';
 import { buildCity } from './city.js';
 import { buildHarbor } from './harbor.js';
+import { trackside } from './trackside.js';
+import { racingLine, lineSpeed } from '../sim/line.js';
 const CH = 40; // 每块的采样数（约 80 米）
 
 export async function buildWorld(renderer, T, onStep = () => {}) {
-  const P = PLACES[T.def.place], root = new THREE.Group(), kill = [], far = []; root.matrixAutoUpdate = false;
+  T.line ??= racingLine(T); T.limit ??= lineSpeed(T); const P = PLACES[T.def.place], root = new THREE.Group(), kill = [], far = []; root.matrixAutoUpdate = false;
   const N = T.N, chunks = Math.ceil(N / CH), rnd = ((s) => () => ((s = (s * 16807) % 2147483647) / 2147483647))(4711 + T.id.length * 97 + (T.def.mirrored ? 5 : 0));
   const x0 = Math.min(...T.x), x1 = Math.max(...T.x), z0 = Math.min(...T.z), z1 = Math.max(...T.z), y0 = Math.min(...T.y);
   G.uFogC.value.setRGB(...P.fog.color); G.uFogS.value.setRGB(...P.fog.sun); G.uFogP.value.set(P.fog.density, P.fog.falloff, y0 + P.fog.base, P.fog.max); G.uWet.value = P.wet; G.uLampK.value = P.lampK; G.uLamp.value = white; G.uBeamK.value = 0;
@@ -31,7 +33,7 @@ export async function buildWorld(renderer, T, onStep = () => {}) {
 
   await road(W); onStep(0.35);
   if (P.ground === 'concrete') { if (T.def.place === 'city') await buildCity(W); else await buildHarbor(W); } else { await land(W); await plants(W); }
-  onStep(0.8); barriers(W); finishLine(W); if (P.sea !== undefined) sea(W);
+  onStep(0.8); barriers(W); trackside(W); finishLine(W); if (P.sea !== undefined) sea(W);
   bakeLamps(W, x0, x1, z0, z1);
 
   const sun = new THREE.DirectionalLight(new THREE.Color(...P.sun.color), P.sun.k), cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, R = Math.hypot(x1 - x0, z1 - z0) / 2 + 60; sun.position.set(cx, y0, cz).addScaledVector(sky.dir, 900); sun.target.position.set(cx, y0, cz); root.add(sun, sun.target);
@@ -51,12 +53,13 @@ async function road(W) {
   const f = (v) => `(${v.toFixed(3)})`, line = (d, w) => `line(R.x,${f(d)},${f(w)})`, dash = (p, l) => `step(fract(R.y/${f(p)}),${f(l / p)})`;
   const marks = [line(-T.half + 0.35, 0.075), line(T.half - 0.35, 0.075)], yellow = []; for (const d of seams) if (two && Math.abs(d) < 0.2) yellow.push(line(d - 0.16, 0.06), line(d + 0.16, 0.06)); else marks.push(`${line(d, 0.07)}*${dash(city ? 9 : 12, city ? 3 : 4)}`);
   const mat = std({ map: c, roughness: 0.92, envMapIntensity: 1 }, {
-    key: 'road', vis: true, lampY: 0, lampSpec: 0.0, uniforms: { nmap: { value: n }, cmap: { value: cc } }, head: `uniform sampler2D nmap,cmap;varying vec2 vR;float wetV=0.;float line(float x,float c,float w){float a=fwidth(x)*.75;return 1.-smoothstep(w-a*.5,w+a,abs(x-c));}`, vhead: 'varying vec2 vR;', vend: 'vR=uv;',
+    key: 'road', vis: true, lampY: 0, lampSpec: 0.0, uniforms: { nmap: { value: n }, cmap: { value: cc } }, head: `uniform sampler2D nmap,cmap;varying vec2 vR,vRub;float wetV=0.;float line(float x,float c,float w){float a=fwidth(x)*.75;return 1.-smoothstep(w-a*.5,w+a,abs(x-c));}`, vhead: 'attribute vec2 rub;varying vec2 vR,vRub;', vend: 'vR=uv;vRub=rub;',
     color: `vec2 R=vR;vec2 wq=vW.xz;vec4 N1=texture2D(uNoise,wq*.0131),N2=texture2D(uNoise,wq*.071);
 vec3 A=texture2D(map,wq*.21).rgb,B=texture2D(map,wq.yx*.057+.37).rgb;vec3 base=mix(A,B,.35+.3*N1.r)*${city ? 'vec3(.62,.64,.70)' : 'vec3(.80,.79,.78)'};
 float edge=abs(R.x)-${half};float lane=1.;
 ${lanes.map((d) => `{float t=abs(abs(R.x-${f(d)})-.82);lane-=.20*(1.-smoothstep(.12,.5,t))*(.6+.8*N1.g);}`).join('')}
-base*=lane*(.80+.42*N1.r);float patchV=step(.63,texture2D(uNoise,vec2(R.x*.012+3.,floor(R.y/23.)*.137)).g)*step(abs(R.x-3.*sin(floor(R.y/23.)*7.)),1.7);base=mix(base,base*.72,patchV);
+base*=lane*(.80+.42*N1.r);{float rx=(abs(R.x-vRub.x)-.78)/.36;base*=1.-exp(-rx*rx)*(.13+.42*vRub.y)*(.45+.75*N1.g);} // 赛车线上磨出来的胶印，刹车区更深
+float patchV=step(.63,texture2D(uNoise,vec2(R.x*.012+3.,floor(R.y/23.)*.137)).g)*step(abs(R.x-3.*sin(floor(R.y/23.)*7.)),1.7);base=mix(base,base*.72,patchV);
 float crack=1.-smoothstep(.0,.018,abs(N2.g-.5+(N1.b-.5)*.2));base*=1.-.35*crack*step(.52,N1.g);
 vec3 K=texture2D(cmap,vec2(R.y,R.x)*.23).rgb*${city ? '.75' : '1.'};float sh=smoothstep(-.02,.06,edge);base=mix(base,${city ? 'K*vec3(.72,.74,.78)' : 'mix(base*1.12,K*vec3(.80,.70,.58),.45)'},sh);
 float wear=smoothstep(.30,.62,N2.r*.65+N1.b*.35+.12);float wm=clamp(${marks.join('+')},0.,1.)*mix(.55,1.,wear)*(1.-sh);base=mix(base,vec3(.68,.68,.66),wm*.9);
@@ -69,7 +72,7 @@ if(uWet>0.){float pud=smoothstep(.44,.66,N1.r*.62+N2.g*.38+(abs(R.x)/${half})*.1
   });
   const old = mat.onBeforeCompile; mat.onBeforeCompile = (s) => { old(s); s.fragmentShader = s.fragmentShader.replace('float wetV=0.;', 'float wetV=0.;float ambientDry(vec3 w){return smoothstep(.12,.6,texture2D(uLamp,(w.xz-uRect.xy)*uRect.zw).a);}'); };
   const H = T.half, E = T.edge + 0.05, cols = [-E, -H, -H / 2, 0, H / 2, H, E], o = {};
-  for (let k = 0; k < W.chunks; k++) { const b = new Bag(), i0 = k * CH, i1 = Math.min(T.N, i0 + CH); let prev = -1; for (let i = i0; i <= i1; i++) { T.at(i * T.step, o); const sl = -o.slope, nl = Math.hypot(sl, 1), base = b.count; for (const d of cols) b.v(o.x + o.nx * d, o.y - d * o.bank, o.z + o.nz * d, (o.tx * sl + o.nx * o.bank) / nl, 1 / nl, (o.tz * sl + o.nz * o.bank) / nl, d, i * T.step); if (prev >= 0) for (let q = 0; q + 1 < cols.length; q++) b.quad(prev + q, prev + q + 1, base + q + 1, base + q); prev = base; } add(new THREE.Mesh(b.build(), mat), { order: 1 }); }
+  for (let k = 0; k < W.chunks; k++) { const b = new Bag(['rub']), i0 = k * CH, i1 = Math.min(T.N, i0 + CH); let prev = -1; for (let i = i0; i <= i1; i++) { T.at(i * T.step, o); { let a = 0; for (let w = -6; w <= 6; w++) a += clamp((T.limit[(i + w + T.N) % T.N] - T.limit[(i + w + 1 + T.N) % T.N]) * 1.6, 0, 1); b.ex.rub = [T.line.d[i % T.N], a / 13]; } const sl = -o.slope, nl = Math.hypot(sl, 1), base = b.count; for (const d of cols) b.v(o.x + o.nx * d, o.y - d * o.bank, o.z + o.nz * d, (o.tx * sl + o.nx * o.bank) / nl, 1 / nl, (o.tz * sl + o.nz * o.bank) / nl, d, i * T.step); if (prev >= 0) for (let q = 0; q + 1 < cols.length; q++) b.quad(prev + q, prev + q + 1, base + q + 1, base + q); prev = base; } add(new THREE.Mesh(b.build(), mat), { order: 1 }); }
 }
 function finishLine(W) { // 终点：棋盘格与龙门架
   const { T, add } = W, o = T.at(0), c = document.createElement('canvas'); c.width = 64; c.height = 8; const g = c.getContext('2d'); for (let i = 0; i < 64; i++) for (let j = 0; j < 8; j++) { const v = (i + j) % 2 ? 215 - Math.random() * 40 : 18; g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(i, j, 1, 1); } const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.NearestFilter; W.kill.push(t);
@@ -157,7 +160,7 @@ async function plants(W) {
   await tufts(W, scatter);
   const stone = (c, n, tint) => std({ map: c, color: tint, roughness: 0.95 }, { key: 'stone', vis: true, uniforms: { an: { value: n } }, head: 'uniform sampler2D an;', color: 'diffuseColor.rgb*=.75+.5*texture2D(uNoise,vW.xz*.09).r;', normal: 'vec3 bt=texture2D(an,vMapUv).xyz*2.-1.;normal=normalize(normal+vec3(bt.xy,0.)*.7);' }), red = P.rocks.red;
   const rocks = { rock: [center(0)(bo.boulder_02), stone(boc, bon, red ? '#e08a5a' : '#b9b5ad'), 420], face: [center(0)(rf.rock_face_01), stone(rfc, rfn, red ? '#f0905c' : '#a8a49c'), 700] };
-  put(scatter(P.rocks.n, 2.2, 60, (x, y, z, sl, e) => { if (sl > 1.05) return null; const f = sl > 0.45 && e > 4 && rnd() < 0.5, s = f ? 1 + rnd() * 1.5 : (0.35 + rnd() * rnd() * (e > 8 ? 2.8 : 1.1)) * (1 - sl * 0.4); return { type: f ? 'face' : 'rock', m: M4(x, y - s * (f ? 0.5 + sl * 2 : 0.18 + sl * 0.9), /* 顺坡埋进去，外侧才不会悬空 */ z, rnd() * 6.28, s, s * (0.8 + rnd() * 0.5), s) }; }, 1.6), rocks, true);
+  put(scatter(P.rocks.n, 2.2, 60, (x, y, z, sl, e) => { if (sl > 1.05) return null; const f = sl > 0.45 && e > 4 && rnd() < 0.5, s = f ? 1 + rnd() * 1.5 : (0.35 + rnd() * rnd() * (e > 8 ? 2.8 : 1.1)) * (1 - sl * 0.4); if (rocks[f ? 'face' : 'rock'][0].boundingSphere.radius * s > e - 0.3) return null; /* 大石头不能伸到护栏里面 */ return { type: f ? 'face' : 'rock', m: M4(x, y - s * (f ? 0.5 + sl * 2 : 0.18 + sl * 0.9), /* 顺坡埋进去，外侧才不会悬空 */ z, rnd() * 6.28, s, s * (0.8 + rnd() * 0.5), s) }; }, 1.6), rocks, true);
 }
 // 路边草丛：现画的草叶贴图，十字交叉的面片，随风轻摆
 async function tufts(W, scatter) {
