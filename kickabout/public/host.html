@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title data-l>踢野球</title>
+<link rel="icon" href="icon.svg"><link rel="stylesheet" href="theme.css"><link rel="stylesheet" href="host.css">
+<script type="importmap">{"imports":{"three":"/three/build/three.module.js","three/addons/":"/three/examples/jsm/"}}</script>
+</head>
+<body class="lobby">
+<div id="stage"><canvas id="field" role="img" aria-label="球场画面" data-la></canvas><header id="hud" hidden></header><div id="feed"></div><div id="big" role="status"></div><div id="replay" hidden><b data-l>回放</b><span></span></div></div>
+<section id="crew"></section>
+<aside id="side"></aside>
+<div id="over" hidden></div>
+<nav id="corner"><button type="button" data-lang></button><button id="mute" type="button"></button><button id="full" type="button" data-l>全屏</button><button id="menu" type="button" hidden data-l>暂停</button></nav>
+<div id="notice" role="status" hidden></div>
+<script src="qr.js"></script>
+<script type="module" src="js/host/main.js"></script>
+</body>
+</html>

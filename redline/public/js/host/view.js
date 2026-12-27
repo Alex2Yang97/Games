@@ -1,14 +1,19 @@
 // 分屏渲染：所有分屏画进同一张 HDR 缓冲再统一做后期；分辨率会随显卡余量自动调整
 import * as THREE from 'three';
 import { buildWorld } from './world.js';
-import { carKit, makeCar, trafficKit } from './cars.js';
+import { carKit, makeCar, trafficKit, PAINTS } from './cars.js';
 import { setAniso } from './assets.js';
 import { G } from './shade.js';
+import { bakeProbes } from './probe.js';
+import { aimRays } from './rays.js';
 import { makePost } from './post.js';
 import { makeFx } from './fx.js';
+import { debris } from './debris.js';
+import { clear as clearCrush, flush as flushCrush } from './crush.js';
 import { guideLine } from './trackside.js';
 import { gap } from '../sim/track.js';
-import { DT, MAX_COPS } from '../sim/race.js';
+import { DT, MAX_COPS, SIZE, sizeOf } from '../sim/race.js';
+import { COLORS } from '../shared.js';
 import { SPECS } from '../sim/car.js';
 export const CAMS = ['近', '远', '车头'];
 export const layout = (n) => (n <= 1 ? [1, 1] : n === 2 ? [2, 1] : n <= 4 ? [2, 2] : n <= 6 ? [3, 2] : [4, 2]);
@@ -40,7 +45,7 @@ export function createView(canvas) {
 
   // 载入赛道是异步的；期间如果又换了赛道，旧的结果直接丢弃
   async function load(track, race) {
-    const mine = ++token; kit ??= await carKit(); await kit.need(race.cars.map((c) => c.specId)); if (mine !== token) return false; unload();
+    const mine = ++token; kit ??= await carKit(); await kit.need([0, ...race.cars.map((c) => c.specId)]); if (mine !== token) return false; unload();
     const world = await buildWorld(renderer, track); if (mine !== token) { world.dispose(); return false; }
     const scene = new THREE.Scene(); scene.add(world.root); scene.environment = world.sky.env; scene.environmentIntensity = world.P.env;
     const wrapCar = (c) => { const m = makeCar(kit, c, world); m.root.traverse((o) => { if (o.material) { o.material.envMap = world.sky.env; o.material.envMapIntensity = world.P.env * 1.25; } }); scene.add(m.root); return m; };
@@ -48,12 +53,13 @@ export function createView(canvas) {
     const cars = race.cars.map(wrapCar), spare = Array.from({ length: race.police ? MAX_COPS : 0 }, (_, i) => wrapCar(fake(100 + i))), blocks = Array.from({ length: race.police ? 5 : 0 }, (_, i) => wrapCar(fake(200 + i)));
     const traffic = await trafficKit(world); if (mine !== token) { world.dispose(); return false; } for (const { material: m } of traffic.list) { m.envMap = world.sky.env; m.envMapIntensity = world.P.env * 1.15; }
     const fx = makeFx(scene, world), labels = race.racers.map((c) => { const l = fx.label(c); l.visible = false; scene.add(l); return l; });
-    const guide = guideLine(world); scene.add(guide.mesh); stage = { scene, world, cars, spare, blocks, traffic, fx, labels, track, race, cams: new Map(), guide, ghosts: new Map(), wrapCar };
-    scene.updateMatrixWorld(true); scene.matrixWorldAutoUpdate = false; castShadows(); const c = new THREE.PerspectiveCamera(60, 1, 0.3, 3000); track.at(0, at); c.position.set(at.x, at.y + 3, at.z); c.updateMatrixWorld(); for (const m of [...cars, ...spare, ...blocks]) m.root.visible = true; await warm(scene, c); return mine === token;
+    const junk = debris(scene, world, race, fx.shade); for (const { material: m } of junk.meshes) { m.envMap = world.sky.env; m.envMapIntensity = world.P.env; }
+    const guide = guideLine(world); scene.add(guide.mesh); stage = { scene, world, cars, spare, blocks, traffic, fx, junk, labels, track, race, cams: new Map(), guide, ghosts: new Map(), wrapCar };
+    scene.updateMatrixWorld(true); scene.matrixWorldAutoUpdate = false; castShadows(); fx.sunMap(world.sun); const probes = await bakeProbes(renderer, scene, world, () => mine === token); if (!probes) return false; stage.probes = probes; const c = new THREE.PerspectiveCamera(60, 1, 0.3, 3000); track.at(0, at); c.position.set(at.x, at.y + 3, at.z); c.updateMatrixWorld(); for (const m of [...cars, ...spare, ...blocks]) m.root.visible = true; await warm(scene, c); return mine === token;
   }
   function castShadows() { stage.world.focus(null); if (!stage.world.sun.castShadow) return; for (const c of [...stage.cars, ...stage.spare, ...stage.blocks]) c.root.visible = false; const up = new THREE.PerspectiveCamera(1, 1, 0.1, 1); up.position.y = 5000; up.lookAt(0, 9000, 1); up.updateMatrixWorld(); renderer.shadowMap.needsUpdate = true; renderer.setRenderTarget(null); renderer.setScissorTest(false); renderer.render(stage.scene, up); }
   function quality(v) { fine = v; scale = cap = 1; floor = 16.7; tries = 0; resize(); }
-  function unload() { if (!stage) return; const s = stage; stage = null; [...s.cars, ...s.spare, ...s.blocks].forEach((c) => c.dispose()); s.guide.mesh.geometry.dispose(); s.guide.mesh.material.dispose(); for (const g of s.ghosts.values()) g.m.dispose(); s.fx.dispose(); s.world.dispose(); renderer.renderLists.dispose(); }
+  function unload() { if (!stage) return; const s = stage; stage = null; clearCrush(); [...s.cars, ...s.spare, ...s.blocks].forEach((c) => c.dispose()); s.guide.mesh.geometry.dispose(); s.guide.mesh.material.dispose(); for (const g of s.ghosts.values()) g.m.dispose(); s.fx.dispose(); s.junk.dispose(); s.probes?.dispose(); s.world.dispose(); renderer.renderLists.dispose(); }
 
   // ---- 镜头 ----
   const at = {}, look = new THREE.Vector3(), loc = {}, q0 = new THREE.Matrix4();
@@ -94,31 +100,35 @@ export function createView(canvas) {
   const poses = [], ground = (c, yaw, o) => { const f = stage.track.at(c.s, at), sx = Math.sin(yaw), cz = Math.cos(yaw), rf = f.slope * (sx * f.tx + cz * f.tz) - f.bank * (sx * f.nx + cz * f.nz), rl = f.slope * (cz * f.tx - sx * f.tz) - f.bank * (cz * f.nx - sx * f.nz); o.rise = rf; o.pitch = -Math.atan(rf); o.roll = Math.atan(rl); o.y = f.y - (c.d ?? 0) * f.bank; return o; };
   const tp = {}, tg = {}, flashC = new THREE.Color(), sunV = new THREE.Vector4();
   const mix = (o, k, a, out) => { out.x = o.px + (o.x - o.px) * a; out.y = o.py + (o.y - o.py) * a; out.z = o.pz + (o.z - o.pz) * a; out.yaw = o.pyaw + ang(o.yaw - o.pyaw) * a; const b = o.rb; if (b) { const q = (out.quat ??= [0, 0, 0, 1]), s = b.q[0] * b.pq[0] + b.q[1] * b.pq[1] + b.q[2] * b.pq[2] + b.q[3] * b.pq[3] < 0 ? -1 : 1; let l = 0; for (let i = 0; i < 4; i++) { q[i] = b.pq[i] * (1 - a) * s + b.q[i] * a; l += q[i] * q[i]; } l = 1 / Math.sqrt(l); for (let i = 0; i < 4; i++) q[i] *= l; out.q = q; } else out.q = null; return out; };
+  const flow = [], hues = new Map(), hue = (h) => { let c = hues.get(h); if (!c) hues.set(h, (c = new THREE.Color(h))); return c; };
   // views: 车的序号数组；mode: 'race' | 'fly' | 'tv'
   function draw({ t, dt, alpha, views, mode, fly = 0, focus = 0 }) {
     if (!stage || document.hidden) return; const t0 = performance.now(), query = gpuBegin(), { scene, world, cars, spare, blocks, traffic, fx, labels, race } = stage; renderer.info.reset(); G.uTime.value = t % 3600; fx.begin(dt);
     while (cars.length < race.cars.length) { const c = race.cars[cars.length], m = spare.pop(); if (!m) break; m.c = c; m.rebind(c); cars.push(m); }
-    race.cars.forEach((c, i) => { const m = cars[i]; if (!m) return; const p = (poses[i] ??= { g: {} }); m.off = c.out; if (c.out) return; mix(c, 0, alpha, p); ground(c, p.yaw, p.g); m.update(p, dt, p.g); fx.car(c, p, p.g, dt, m, race); });
-    let nb = 0; for (const o of race.props) { mix(o, 0, alpha, tp); if (o.kind === 'police') { const m = blocks[nb++]; if (!m) continue; ground(o, tp.yaw, tg); Object.assign(m.c, { s: o.s, vf: 0, in: {}, mode: o.hit ? 'wreck' : 'chase' }); m.off = false; m.update(tp, dt, tg); m.pos = { x: tp.x, y: tp.y, z: tp.z }; fx.shade(tp, tg, 1.15, 2.25, 0.62, 0); } else fx.prop(o, tp); } for (; nb < blocks.length; nb++) blocks[nb].off = true; for (const m of spare) m.root.visible = false;
-    traffic.update(race.traffic, (o) => { mix(o, 0, alpha, tp); ground(o, tp.yaw, tg); tp.pitch = tg.pitch; tp.roll = tg.roll; const T = o.kind === 'truck'; fx.shade(tp, tg, T ? 1.2 : 0.95, o.hl, T ? 1.6 : 0.7, world.P.lampK ? 1 : world.P.wet ? 0.35 : 0, o.braking > 0 ? 1 : 0.25, 0); return tp; }, mode === 'race' ? views.map((j) => poses[j]).filter(Boolean) : [race.cars[focus] || race.cars[0]]);
+    race.cars.forEach((c, i) => { const m = cars[i]; if (!m) return; const p = (poses[i] ??= { g: {} }); m.off = c.out; if (c.out) return; mix(c, 0, alpha, p); ground(c, p.yaw, p.g); stage.junk.car(c, m, dt); m.crush(dt); m.update(p, dt, p.g); fx.car(c, p, p.g, dt, m, race); });
+    let nb = 0; for (const o of race.props) { mix(o, 0, alpha, tp); if (o.kind === 'police') { const m = blocks[nb++]; if (!m) continue; ground(o, tp.yaw, tg); Object.assign(m.c, { s: o.s, vf: 0, in: {}, mode: o.hit ? 'wreck' : 'chase', blows: o.blows, blowN: o.blowN || 0 }); m.off = false; m.crush(dt); m.update(tp, dt, tg); m.pos = { x: tp.x, y: tp.y, z: tp.z }; fx.shade(tp, tg, 0.98, 2.12, 1.2, 0, 0.25, 0, 1); } else fx.prop(o, tp); } for (; nb < blocks.length; nb++) blocks[nb].off = true; for (const m of spare) m.root.visible = false;
+    const dark = world.P.lampK > 0 || world.P.wet > 0 ? 1 : 0; flow.length = 0; race.cars.forEach((c, i) => { const p = poses[i]; if (c.out || !p) return; const Z = sizeOf(c); flow.push({ x: p.x, y: p.y, z: p.z, yaw: p.yaw, col: hue(c.cop ? '#8a8d92' : COLORS[c.color]?.hex || '#888'), hw: Z.hw, hl: Z.hl, H: Z.H, lit: dark, brake: c.in.brake ? 1 : 0 }); });
+    traffic.update(race.traffic, (o) => { mix(o, 0, alpha, tp); ground(o, tp.yaw, tg); tp.pitch = tg.pitch; tp.roll = tg.roll; const T = o.kind === 'truck', Z = SIZE[o.kind]; flow.push({ x: tp.x, y: tp.y, z: tp.z, yaw: tp.yaw, col: hue(PAINTS[o.paint]), hw: Z.hw, hl: Z.hl, H: Z.H, lit: dark, brake: o.braking > 0 ? 1 : 0 }); fx.shade(tp, tg, T ? 1.2 : 0.95, o.hl, Z.H, world.P.lampK ? 1 : world.P.wet ? 0.35 : 0, o.braking > 0 ? 1 : 0.25, 0, T ? 0 : 1); return tp; }, dt); flushCrush();
+    stage.world.bend(race.bends); stage.junk.draw(dt, alpha, mode === 'race' ? views.map((j) => race.cars[j]) : [race.cars[focus] || race.cars[0]], mix);
     fx.end(dt, race);
     const n = mode === 'race' ? views.length : 1, [cols, rows] = layout(n), cw = W / cols, ch = H / rows, cells = []; post.begin();
     for (let i = 0; i < n; i++) {
       const x0 = Math.round((i % cols) * cw), x1 = Math.round((i % cols + 1) * cw), r = Math.floor(i / cols), y0 = Math.round(H - (r + 1) * ch), y1 = Math.round(H - r * ch), w = x1 - x0, h = y1 - y0; let k, own = -1, c = null;
       if (mode === 'race') { own = views[i]; c = race.cars[own]; const p = poses[own]; k = stage.cams.get(own); if (!k) stage.cams.set(own, (k = newCam(p.yaw, p.y))); k.mode = api.camOf?.(c.id) || 0; chase(k, c, p, p.g, dt || 1e-4, w / h, cars[own]); }
       else { k = mode === 'fly' ? orbit(t, fly) : tv(t, poses[focus], race.cars[focus]); k.cam.aspect = w / h; k.cam.updateProjectionMatrix(); k.cam.updateMatrixWorld(); if (mode === 'tv') c = race.cars[focus]; }
-      const cam = k.cam, P = cam.position, near = Math.max(1, h / 520);
-      [...cars, ...blocks].forEach((m, j) => { const q = j < cars.length ? poses[j] : m.pos; m.root.visible = !m.off && !!q; m.u.uSelf.value = j === own ? 1 : 0; if (m.off || !q) return; const d = Math.hypot(q.x - P.x, q.y - P.y, q.z - P.z); if (j !== own && d < (mode === 'race' ? 2.3 : j === focus ? 0 : 4.2)) m.root.visible = false; m.lod(d < 13 * near ? 0 : d < 42 * near ? 1 : 2); });
+      const cam = k.cam, P = cam.position, near = Math.min(1.6, (h * renderer.getPixelRatio()) / 1000); // 细节级别按这一格真正有多少像素来定
+      [...cars, ...blocks].forEach((m, j) => { const q = j < cars.length ? poses[j] : m.pos; m.root.visible = !m.off && !!q; m.u.uSelf.value = j === own ? 1 : 0; if (m.off || !q) return; const d = Math.hypot(q.x - P.x, q.y - P.y, q.z - P.z); if (j !== own && d < (mode === 'race' ? 2.3 : j === focus ? 0 : 4.2)) m.root.visible = false; m.lod(d < 5.2 * near ? 0 : d < 22 * near ? 1 : 2); });
       if (mode === 'race' && k.mode !== 2) { const q = poses[own]; G.uView.value.set(q.x, q.y + 0.7, q.z, 1.75); } else G.uView.value.w = 0;
       // 刹车提示线与幽灵车只属于这一格
       const gu = stage.guide; gu.mesh.visible = mode === 'race' && api.line > 0 && c.done === null && !c.in.back; if (gu.mesh.visible) { const U = gu.u; U.uS.value = c.s; U.uV.value = Math.max(0, c.vf); U.uMode.value = api.line; U.uK.value = Math.sqrt(c.spec.grip * (race.mu + (1 - race.mu) * c.spec.wet)) * 1.02; }
-      for (const G0 of stage.ghosts.values()) { if (!G0.rec) continue; const q = G0.i === own && mode === 'race' ? ghostAt(G0, c, alpha, dt) : null, d = q ? Math.hypot(q.x - P.x, q.z - P.z) : 0; G0.m.root.visible = !!q && d > 3; if (q) G0.m.lod(d < 13 * near ? 0 : 1); }
+      for (const G0 of stage.ghosts.values()) { if (!G0.rec) continue; const q = G0.i === own && mode === 'race' ? ghostAt(G0, c, alpha, dt) : null, d = q ? Math.hypot(q.x - P.x, q.z - P.z) : 0; G0.m.root.visible = !!q && d > 3; if (q) G0.m.lod(d < 9 * near ? 0 : 1); }
       labels.forEach((l, j) => { const q = poses[j], cj = race.cars[j]; l.visible = mode === 'race' && j !== own && !cj.out; if (!l.visible) return; const d = Math.hypot(q.x - P.x, q.z - P.z), s = Math.min(1, d / 26) * (1 + d / 90); if (d < 6 || d > 190) { l.visible = false; return; } l.position.set(q.x, q.y + 1.75 + s * 0.35, q.z); l.scale.set(2.6 * s, 0.65 * s, 1); l.updateMatrix(); l.updateMatrixWorld(true); });
+      aimRays(flow, P, world.P.sun.k > 0 ? 1 : 0);
       // 这个分屏自己的车灯、最近的警灯
       if (c && world.P.beam) { const p = mode === 'race' ? poses[own] : poses[focus]; G.uBeam.value.set(p.x + Math.sin(p.yaw) * 1.9, p.y + 0.62, p.z + Math.cos(p.yaw) * 1.9, 0); G.uBeamDir.value.set(Math.sin(p.yaw), p.g.rise - 0.035, Math.cos(p.yaw)).normalize(); G.uBeamK.value = world.P.beam * 1.5; } else G.uBeamK.value = 0;
       let bd = 75, bq = null; race.cars.forEach((o, j) => { if (!o.cop || o.out || o.mode === 'wreck') return; const q = poses[j], d = Math.hypot(q.x - P.x, q.z - P.z); if (d < bd) { bd = d; bq = q; } }); blocks.forEach((m) => { if (m.off || m.c.mode === 'wreck') return; const d = Math.hypot(m.pos.x - P.x, m.pos.z - P.z); if (d < bd) { bd = d; bq = m.pos; } });
       if (bq) { const s = (t * 2.6) % 1, red = s < 0.42 && (s * 9.5) % 1 > 0.35, s2 = (s + 0.5) % 1, blue = s2 < 0.42 && (s2 * 9.5) % 1 > 0.35; G.uFlash.value.set(bq.x, bq.y + 1.5, bq.z, (red || blue ? 1 : 0) * (world.P.lampK ? 9 : world.P.sun.k > 3 ? 14 : 7)); G.uFlashC.value.copy(red ? flashC.setRGB(1, 0.06, 0.04) : flashC.setRGB(0.05, 0.16, 1)); } else G.uFlash.value.w = 0;
-      world.sky.dome.visible = true; world.focus(cam, n > 4 ? 0.68 : n > 2 ? 0.84 : 1); fx.view(k, dt, h);
+      world.sky.dome.visible = true; world.focus(cam, n > 4 ? 0.68 : n > 2 ? 0.84 : 1); fx.view(k, dt, h); traffic.view(i, cam, (h * renderer.getPixelRatio()) / 1000);
       const cell = { x: x0, y: y0, w, h, cam, reproj: k.re ??= new THREE.Matrix4(), sun: k.sun ??= new THREE.Vector3(), blur: 0, boost: (c?.burn || 0) * 0.85 * (mode === 'race' ? 1 : 0), hit: c && mode === 'race' ? clamp(c.arrest * 0.9 + (c.hold > 0 ? 0.55 : 0), 0, 0.8) : 0 };
       q0.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); if (k.fresh) { k.prev.copy(q0); k.fresh = false; } cell.reproj.copy(q0).invert().premultiply(k.prev); k.prev.copy(q0); cell.blur = dt > 0 ? Math.min(1.4, 0.0095 / dt) : 0;
       const sd = world.sky.dir; sunV.set(P.x + sd.x * 1000, P.y + sd.y * 1000, P.z + sd.z * 1000, 1).applyMatrix4(q0); const on = sunV.w > 0; cell.sun.set(sunV.x / sunV.w * 0.5 + 0.5, sunV.y / sunV.w * 0.5 + 0.5, on ? clamp(1.6 - Math.max(Math.abs(sunV.x / sunV.w), Math.abs(sunV.y / sunV.w)), 0, 1) : 0);
@@ -127,6 +137,6 @@ export function createView(canvas) {
     post.finish(cells, world.P.look, { ao: fine ? 1.1 : 0, blur: 1 }); gpuEnd(query); stats.calls = renderer.info.render.calls; stats.tris = renderer.info.render.triangles; stats.cpu += (performance.now() - t0 - stats.cpu) * 0.05;
   }
   const kick = (i, v) => { const k = stage?.cams.get(i); if (k) k.shake = Math.max(k.shake, v); };
-  function event(e) { if (!stage) return; stage.fx.event(e, stage.race); if (e.type === 'crash') { if (e.car >= 0) kick(e.car, Math.min(0.32, e.power * 0.016)); if (e.other >= 0) kick(e.other, Math.min(0.32, e.power * 0.016)); } else if (e.type === 'wall') kick(e.car, Math.min(0.26, e.power * 0.014)); else if (e.type === 'land') kick(e.car, Math.min(0.2, e.power * 0.02)); else if (e.type === 'smash') kick(e.car, 0.09); else if (e.type === 'spill') kick(e.car, 0.34); else if (e.type === 'wreck') kick(e.car, 0.42); else if (e.type === 'slam' && e.car >= 0) kick(e.car, Math.min(0.22, e.power * 0.03)); }
+  function event(e) { if (!stage) return; stage.fx.event(e, stage.race); stage.junk.event(e); if (e.type === 'crash') { if (e.car >= 0) kick(e.car, Math.min(0.32, e.power * 0.016)); if (e.other >= 0) kick(e.other, Math.min(0.32, e.power * 0.016)); } else if (e.type === 'wall') kick(e.car, Math.min(0.26, e.power * 0.014)); else if (e.type === 'land') kick(e.car, Math.min(0.2, e.power * 0.02)); else if (e.type === 'smash' && e.car >= 0) kick(e.car, e.kind && !['crate', 'barrel', 'bin'].includes(e.kind) ? 0.03 : 0.09); else if (e.type === 'spill') kick(e.car, 0.34); else if (e.type === 'wreck') kick(e.car, 0.42); else if (e.type === 'slam' && e.car >= 0) kick(e.car, Math.min(0.22, e.power * 0.03)); }
   return Object.assign(api, { line: 1, setGhost, warmGhosts, load, unload, draw, event, pace, quality, stats, renderer, scene: () => stage });
 }

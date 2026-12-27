@@ -21,9 +21,13 @@ export function racingLine(T, margin = 1.45) {
   const X = (i) => x[i] - tz[i] * out[i], Z = (i) => z[i] + tx[i] * out[i], R = 3; for (let i = 0; i < N; i++) { const a = (i + N - R) % N, b = (i + R) % N, ax = X(i) - X(a), az = Z(i) - Z(a), bx = X(b) - X(i), bz = Z(b) - Z(i), la = Math.hypot(ax, az), lb = Math.hypot(bx, bz); k[i] = (ax * bz - az * bx) / (la * lb * (la + lb) * 0.5); }
   return { d: out, k };
 }
-/** 沿赛车线的限速：弯心按抓地算，再倒推刹车点。share：用掉多少抓地；brake：制动减速度 */
-export function lineSpeed(T, share = 0.97, brake = 14) {
-  const { N, step } = T, k = T.line.k, v = new Float64Array(N);
-  for (let i = 0; i < N; i++) { const c = Math.abs(k[i]); let q = 110; if (c > 1e-5) { const free = c - share * LAT[1]; q = free > 0 ? Math.sqrt((share * LAT[0]) / free) : 110; if (q * q * LAT[1] > LAT[2]) q = Math.sqrt((share * (LAT[0] + LAT[2])) / c); } v[i] = Math.min(110, q); }
-  for (let r = 0; r < 2; r++) for (let i = N - 1; i >= 0; i--) { const n = v[(i + 1) % N]; v[i] = Math.min(v[i], Math.sqrt(n * n + 2 * brake * step)); } return v;
+/** 沿赛车线的限速：弯心按抓地算，再倒推刹车点。share：用掉多少抓地；brake：刹车用掉几成抓地（车速越高下压力越大，刹得越狠，和 car.js 一致） */
+export function lineSpeed(T, share = 0.97, brake = 0.72) {
+  // a：坡顶变轻、坡底压重；g：横坡把车往弯里（正）或弯外（负）推；上坡刹得更短，下坡更长
+  const { N, step, y } = T, k = T.line.k, v = new Float64Array(N);
+  for (let i = 0; i < N; i++) {
+    const c = Math.abs(k[i]) - share * LAT[0] * 0.7 * (T.vert[i] / 9.8), g = 9.8 * T.bank[i] * Math.sign(k[i]), free = c - share * LAT[1]; let q = free > 1e-5 ? Math.sqrt(Math.max(1, share * LAT[0] + g) / free) : 110;
+    if (q * q * LAT[1] > LAT[2]) q = c > 1e-5 ? Math.sqrt((share * (LAT[0] + LAT[2]) + g) / c) : 110; v[i] = Math.min(110, q);
+  }
+  for (let r = 0; r < 2; r++) for (let i = N - 1; i >= 0; i--) { const j = (i + 1) % N, n = v[j]; v[i] = Math.min(v[i], Math.sqrt(n * n + 2 * (brake * (13.2 + Math.min(9, n * n * 0.0032)) + (9.8 * (y[j] - y[i])) / step) * step)); } return v;
 }

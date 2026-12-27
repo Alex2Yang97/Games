@@ -14,7 +14,7 @@ const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(ROOT, 'public');
 const THREE = path.join(ROOT, 'node_modules', 'three');
 const CERT = path.join(ROOT, '.cert');
-const MAX = 8, CARS = 8;
+const MAX = 8, CARS = 9;
 let port = Number(process.env.PORT) || 4900;
 const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json', '.webp': 'image/webp', '.bin': 'application/octet-stream' };
 
@@ -65,8 +65,8 @@ function attachPad(token, send, close) {
   return p;
 }
 function onPad(p, m) {
-  if (Array.isArray(m)) { // [方向, 油门, 刹车, 氮气, 手刹, 回看]：每秒几十条，走最短路径
-    if (p.online && Number.isFinite(m[0])) toHost(`["${p.id}",${Math.max(-1, Math.min(1, m[0])).toFixed(3)},${m[1] ? 1 : 0},${m[2] ? 1 : 0},${m[3] ? 1 : 0},${m[4] ? 1 : 0},${m[5] ? 1 : 0}]`);
+  if (Array.isArray(m)) { // [方向, 油门, 刹车, 氮气, 手刹, 回看, 转向辅助]：每秒几十条，走最短路径
+    if (p.online && Number.isFinite(m[0])) toHost(`["${p.id}",${Math.max(-1, Math.min(1, m[0])).toFixed(3)},${m[1] ? 1 : 0},${m[2] ? 1 : 0},${m[3] ? 1 : 0},${m[4] ? 1 : 0},${m[5] ? 1 : 0},${m[6] ? 1 : 0}]`);
     return;
   }
   if (!m || typeof m !== 'object') return;

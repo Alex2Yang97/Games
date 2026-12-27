@@ -20,7 +20,7 @@ function follow(race, c, want, v, dt) {
 function thread(race, c, want, v) {
   const L = race.track.length, bike = c.spec.bike, lim = race.track.half + (bike ? 0.8 : -1.1), wide = c.spec.r + (bike ? 0.6 : 0.35), near = []; let slow = false;
   const put = (s, d, ov, r, hl) => { const a = gap(s, c.s, L), close = v - ov; if (a < -hl - 2 || a > 280) return; if (a > hl + 2.4 && close < 1) return; const t = Math.max(0, a - hl - 2.2) / Math.max(1, close); if (t < 3.8) near.push([d, r + wide, t]); };
-  for (const o of race.traffic) if (o.on) put(o.s, o.d, o.loose ? 0 : o.v * o.dir, o.long ? 1.2 : 1, o.hl);
+  for (const o of race.traffic) if (o.on) { put(o.s, o.d, o.loose ? 0 : o.v * o.dir, o.long ? 1.2 : 1, o.hl); if (o.next != null && !o.loose) put(o.s, o.next, o.v * o.dir, o.long ? 1.2 : 1, o.hl); }
   for (const o of race.props) if (!o.hit) put(o.s, o.d, 0, o.kind === 'police' ? 2.1 : o.r, 0.5);
   for (const o of race.cars) if (o !== c && !o.out) put(o.s, o.d, o.vf, o.spec.r + 0.1, o.spec.off + o.spec.r);
   if (!near.length) { c.pick = undefined; return [clamp(want, -lim, lim), false]; }

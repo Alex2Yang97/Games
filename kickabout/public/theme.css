@@ -1,0 +1,4 @@
+:root{--paper:#f7f1e3;--card:#fffdf6;--ink:#1b2a24;--dim:#5f6d62;--line:#d5ccb4;--red:#e5383b;--blue:#2563eb;--go:#ffc52e;--bad:#c4232b;--font:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;--title:"Arial Black","PingFang SC","Microsoft YaHei",system-ui,sans-serif}
+*{box-sizing:border-box;margin:0}[hidden]{display:none!important}
+button,input,select{font:inherit;color:inherit}button{border:2px solid var(--ink);background:var(--card);border-radius:8px;padding:.42em .95em;cursor:pointer;font-weight:700}button.go{background:var(--go);font-weight:900}
+:focus-visible{outline:3px solid #0a84ff;outline-offset:2px}

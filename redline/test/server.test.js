@@ -4,7 +4,8 @@ import { spawn } from 'node:child_process';
 import https from 'node:https';
 import WebSocket from 'ws';
 
-const PORT = 4900 + 60 + (process.pid % 200), at = `127.0.0.1:${PORT}`; let proc;
+// 避开 5060、5061：fetch 会拒绝访问这两个端口
+const PORT = 5200 + (process.pid % 200), at = `127.0.0.1:${PORT}`; let proc;
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (f, what) => { for (let i = 0; i < 150; i++) { const v = f(); if (v) return v; await wait(20); } throw new Error('等不到：' + what); };
 const open = async (url, opt) => { const ws = new WebSocket(url, { rejectUnauthorized: false, ...opt }), got = []; ws.on('message', (d) => got.push(JSON.parse(d))); await new Promise((ok, no) => { ws.on('open', ok); ws.on('error', no); }); return { ws, got, send: (m) => ws.send(JSON.stringify(m)), last: (t) => got.findLast((m) => m.t === t) }; };
@@ -18,7 +19,7 @@ test('加入、转发输入、选车、换色、断线重连、踢出', async ()
   a.send({ t: 'join', name: '<b>甲' }); b.send({ t: 'join', name: '乙' });
   const list = await until(() => host.last('roster')?.list.length === 2 && host.last('roster').list, '两人加入'), [pa, pb] = list;
   assert.equal(pa.name, 'b甲'); assert.notEqual(pa.color, pb.color); assert.equal(a.last('you').captain, true);
-  a.ws.send('[0.5,1,0,1,0,1]'); assert.deepEqual(await until(() => host.got.find(Array.isArray), '输入'), [pa.id, 0.5, 1, 0, 1, 0, 1]);
+  a.ws.send('[0.5,1,0,1,0,1,1]'); assert.deepEqual(await until(() => host.got.find(Array.isArray), '输入'), [pa.id, 0.5, 1, 0, 1, 0, 1, 1]);
   a.ws.send('[99,1,1]'); assert.equal((await until(() => host.got.filter(Array.isArray)[1], '限幅'))[1], 1);
   a.send({ t: 'car', c: 9 }); a.send({ t: 'car', c: 2 }); await until(() => host.last('roster').list[0].car === 2, '选车'); assert.equal(a.last('you').car, 2);
   b.send({ t: 'go' }); a.send({ t: 'go' }); await until(() => host.last('go'), '房主开始'); assert.equal(host.got.filter((m) => m.t === 'go').length, 1);

@@ -1,10 +1,10 @@
 // 全部用 WebAudio 现场合成：发动机（按点火顺序算出的循环）、胎噪、风噪、氮气、警笛、碰撞
-let ac, out, noise, rigs = new Map(), siren = null, muted = localStorage.getItem('mute') === '1';
-export const isMuted = () => muted;
-export function setMuted(v) { muted = v; localStorage.setItem('mute', v ? '1' : '0'); if (out) out.gain.setTargetAtTime(v ? 0 : 0.6, ac.currentTime, 0.03); }
+let ac, out, master, noise, rigs = new Map(), siren = null, muted = localStorage.getItem('mute') === '1';
+export const isMuted = () => muted, audio = () => ({ ac, master }); // master：音效与配乐汇合处，静音开关在这里
+export function setMuted(v) { muted = v; localStorage.setItem('mute', v ? '1' : '0'); if (master) master.gain.setTargetAtTime(v ? 0 : 1, ac.currentTime, 0.03); }
 export function unlock() {
   if (!ac) {
-    ac = new AudioContext({ latencyHint: 'interactive' }); const c = ac.createDynamicsCompressor(); c.threshold.value = -16; c.ratio.value = 5; out = ac.createGain(); out.gain.value = muted ? 0 : 0.6; out.connect(c).connect(ac.destination); noise = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    ac = new AudioContext({ latencyHint: 'interactive' }); const c = ac.createDynamicsCompressor(); c.threshold.value = -16; c.ratio.value = 5; out = ac.createGain(); out.gain.value = 0.6; master = ac.createGain(); master.gain.value = muted ? 0 : 1; master.connect(ac.destination); out.connect(c).connect(master); noise = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   }
   if (ac.state === 'suspended') ac.resume();
 }
@@ -23,6 +23,12 @@ const FX = {
   near: () => hiss(700, 1900, 0.32, 0.28, 1.4), drift: () => { tone('triangle', 740, 740, 0.09, 0.11); tone('triangle', 1110, 1110, 0.16, 0.11, 0.08); }, busted: () => { tone('sawtooth', 330, 330, 0.2, 0.09); tone('sawtooth', 220, 220, 0.5, 0.1, 0.2); }, roadblock: () => { tone('square', 660, 660, 0.09, 0.05); tone('square', 660, 660, 0.09, 0.05, 0.14); }, escape: () => { tone('triangle', 520, 780, 0.2, 0.12); },
   lap: () => { tone('triangle', 780, 780, 0.12, 0.15); tone('triangle', 1040, 1040, 0.2, 0.15, 0.11); }, finish: () => [523, 659, 784, 1047].forEach((f, i) => tone('triangle', f, f, 0.32, 0.2, i * 0.11)), join: () => tone('triangle', 520, 780, 0.16, 0.16), respawn: () => tone('sine', 300, 500, 0.15, 0.1),
 };
+// 路边物件各有各的响声：塑料、铁桶、木箱
+const knock = (p) => Math.min(1, 0.25 + p / 45);
+FX.cone = FX.post = (p) => { const k = knock(p); tone('triangle', 420, 150, 0.09, 0.22 * k); hiss(1900, 500, 0.12, 0.35 * k, 0.9); }; FX.drum = FX.bin = (p) => { const k = knock(p); tone('sine', 190, 70, 0.22, 0.5 * k); hiss(700, 220, 0.2, 0.5 * k, 0.8); tone('triangle', 260, 120, 0.16, 0.16 * k, 0.14); };
+FX.barrel = (p) => { const k = knock(p); tone('sine', 150, 60, 0.25, 0.5 * k); clang(k * 1.3, 0.72); clang(k * 0.6, 0.9); }; FX.crate = (p) => { const k = knock(p); tone('sine', 160, 60, 0.14, 0.45 * k); for (let i = 0; i < 6; i++) hiss(1100 + Math.random() * 1500, 380, 0.05 + Math.random() * 0.05, 0.45 * k, 1.4, i * 0.022 * (1 + Math.random())); };
+// 汽车喇叭是相差三度的两个音；赛车冲过去，音调往下掉
+FX.honk = (p) => { const k = Math.min(1, p / 10), f = 415 + Math.random() * 40; for (const q of [1, 1.26]) { tone('sawtooth', f * q * 1.05, f * q * 0.93, 0.55, 0.045 * k); tone('square', f * q * 1.05, f * q * 0.93, 0.55, 0.022 * k); } }; FX.airhorn = (p) => { const k = Math.min(1, p / 10); for (const f of [185, 233, 277]) tone('sawtooth', f * 1.04, f * 0.94, 0.8, 0.05 * k); };
 FX.spill = () => { hiss(1500, 160, 0.5, 0.9, 0.5); tone('triangle', 170, 45, 0.3, 0.5); hiss(4200, 2300, 1.3, 0.3, 3, 0.12); hiss(900, 300, 1.2, 0.3, 0.8, 0.1); };
 // 每款车的发动机：点火时刻（一个工作循环 = 曲轴两圈，取 0–1；第二个数是哪根排气管）、怠速与红线转速、
 // 排气管长（米）、共鸣频率、脉冲长短（毫秒）、进气噪声、亮度、音量、收油放炮的概率
@@ -50,7 +56,7 @@ export function play(k, p = 8) { if (!ac || ac.state !== 'running' || muted || !
 function crackle(v, n) { const t = ac.currentTime; let at = 0.02; for (let i = 0; i < n; i++) { const s = ac.createBufferSource(), f = filt('bandpass', 260 + Math.random() * 520, 0.9), g = gain(); s.buffer = noise; g.gain.setValueAtTime(v * (0.5 + Math.random() * 0.5), t + at); g.gain.exponentialRampToValueAtTime(0.0001, t + at + 0.045 + Math.random() * 0.03); s.connect(f).connect(g).connect(out); s.start(t + at, Math.random() * 1.8); s.stop(t + at + 0.1); at += 0.05 + Math.random() * 0.11; } }
 function rig(id) {
   const E = ENG[id], sum = gain(1), pan = ac.createStereoPanner(), f = filt('lowpass', 900, 0.8), g = gain(), cut = gain(1), src = bank(id).map((b) => { const s = ac.createBufferSource(), v = gain(); s.buffer = b; s.loop = true; s.connect(v).connect(f); s.start(0, Math.random() * b.duration); return { s, v }; }); f.connect(g).connect(cut).connect(sum);
-  const n = loop(), sg = gain(), s1 = filt('bandpass', 900, 9), s2 = filt('bandpass', 1500, 6), wet = filt('bandpass', 2600, 0.8), hg = gain(), wd = filt('bandpass', 520, 0.5), wg = gain(), nf = filt('highpass', 2100, 0.7), ng = gain(), rl = filt('lowpass', 210, 1.1), rg = gain(); n.connect(s1).connect(sg); n.connect(s2).connect(sg); sg.connect(sum); n.connect(wet).connect(hg).connect(sum); n.connect(wd).connect(wg).connect(sum); n.connect(nf).connect(ng).connect(sum); n.connect(rl).connect(rg).connect(sum); sum.connect(pan).connect(out); return { E, src, f, g, cut, sg, s1, s2, hg, wg, ng, rg, n, sum, pan, shift: 0, load: 0 };
+  const n = loop(), sg = gain(), s1 = filt('bandpass', 900, 9), s2 = filt('bandpass', 1500, 6), wet = filt('bandpass', 2600, 0.8), hg = gain(), wd = filt('bandpass', 520, 0.5), wg = gain(), nf = filt('highpass', 2100, 0.7), ng = gain(), hs = filt('bandpass', 1250, 0.45), hw = gain(), rl = filt('lowpass', 210, 1.1), rg = gain(); n.connect(s1).connect(sg); n.connect(s2).connect(sg); sg.connect(sum); n.connect(wet).connect(hg).connect(sum); n.connect(wd).connect(wg).connect(sum); n.connect(nf).connect(ng).connect(sum); n.connect(hs).connect(hw).connect(sum); n.connect(rl).connect(rg).connect(sum); sum.connect(pan).connect(out); return { E, src, f, g, cut, sg, s1, s2, hg, wg, ng, hw, rg, n, sum, pan, shift: 0, load: 0 };
 }
 // 每位真人玩家一套：转速选循环，油门决定亮度，滑移决定胎噪，路肩有隆隆声
 export function engine(id, c, n, wet = 0, side = 0) {
@@ -60,7 +66,8 @@ export function engine(id, c, n, wet = 0, side = 0) {
   T(e.pan.pan, side, 0.1); const shift = c.shift > 0 ? 1 : 0; if (shift && !e.shift && c.in.gas) { e.cut.gain.cancelScheduledValues(t); e.cut.gain.setValueAtTime(0.25, t); e.cut.gain.setTargetAtTime(1, t + 0.05, 0.03); if (r > 0.6) crackle(0.3 * k, 1); } e.shift = shift;
   if (!c.in.gas && !shift && e.load && r > 0.62 && Math.random() < E.pop) crackle(0.24 * k, 2 + Math.floor(Math.random() * 3)); e.load = c.in.gas ? 1 : 0;
   T(e.f.frequency, (500 + r * 2300 + on * (1500 + r * 3200)) * E.lp, 0.05); T(e.g.gain, (0.13 + on * 0.17 + r * 0.05) * k * E.vol);
-  const slip = c.air > 0 ? 0 : Math.max(0, (c.slipR || 0) - 0.06) * k; T(e.sg.gain, Math.min(0.75, slip * 2.4) * (1 - wet * 0.75), 0.05); T(e.hg.gain, Math.min(0.22, slip * 0.55) * (0.35 + wet), 0.05); T(e.s1.frequency, 760 + sp * 260 + Math.min(1, slip) * 120, 0.08); T(e.s2.frequency, 1420 + sp * 420, 0.08);
+  const spun = Math.abs(c.wsR || 0), slip = c.air > 0 ? 0 : Math.max(0, Math.max(c.slipR || 0, spun > 3 && c.vf < 26 ? Math.min(0.4, spun / 30) : 0) - 0.06) * k; T(e.sg.gain, Math.min(0.75, slip * 2.4) * (1 - wet * 0.75), 0.05); T(e.hg.gain, Math.min(0.22, slip * 0.55) * (0.35 + wet), 0.05); T(e.s1.frequency, 760 + sp * 260 + Math.min(1, slip) * 120, 0.08); T(e.s2.frequency, 1420 + sp * 420, 0.08);
+  const soak = c.sus?.wat ? Math.max(...c.sus.wat) : 0; T(e.hw.gain, Math.min(0.5, soak * sp * 0.9) * k, soak > 0.05 ? 0.02 : 0.12); // 压水的哗啦声：来得急，去得慢一点
   T(e.rg.gain, (sp * 0.2 + (c.rough || 0) * Math.min(1, sp * 3) * 0.9) * k * (c.air > 0 ? 0 : 1), 0.05); T(e.wg.gain, sp * sp * 0.2 * k, 0.1); T(e.ng.gain, (c.burn || 0) * 0.16 * k, 0.06);
 }
 export function police(d) { // d：离最近的追捕警车多远（无则 Infinity）

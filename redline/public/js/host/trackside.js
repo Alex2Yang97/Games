@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { std, G } from './shade.js';
 import { Bag, clamp } from './geo.js';
 import { OVER } from './fx.js';
+import { gap } from '../sim/track.js';
 
 // 找出真正的弯：同方向、够急、够长。返回 {a, b, side（外侧）, v（弯心限速）, dir}
 export function corners(T) {
@@ -21,17 +22,22 @@ export function trackside(W) {
   const { T, P, add } = W, N = T.N, o = {}, map = atlas(); W.kill.push(map); const night = P.lampK > 0 || P.wet > 0;
   // 反光材料：自己的车灯照到时会亮，白天就是普通漆面
   const retro = (k) => `{float rd=length(vW-cameraPosition);totalEmissiveRadiance+=diffuseColor.rgb*(uBeamK*${k.toFixed(2)}*smoothstep(170.,12.,rd)+${night ? '.05' : '.0'});}`;
-  const board = std({ map, roughness: 0.55, side: THREE.DoubleSide }, { key: 'board', vis: true, color: 'if(!gl_FrontFacing)diffuseColor.rgb=vec3(.16);', emit: retro(0.5) }), steel = std({ color: '#5a5e62', metalness: 0.7, roughness: 0.5 }, { key: 'post', vis: true });
+  // 贴着护栏跑时路牌会挡在镜头前：离镜头太近就按网点淡掉
+  const NEAR = 'float nq=smoothstep(4.5,8.5,distance(vW,cameraPosition));if(nq<.999&&fract(52.9829*fract(dot(floor(gl_FragCoord.xy),vec2(.0671106,.0058372))))>=nq)discard;';
+  const board = std({ map, roughness: 0.55, side: THREE.DoubleSide }, { key: 'board', vis: true, color: NEAR + 'if(!gl_FrontFacing)diffuseColor.rgb=vec3(.16);', emit: retro(0.5) }), steel = std({ color: '#5a5e62', metalness: 0.7, roughness: 0.5 }, { key: 'signpost', vis: true, color: NEAR });
   const list = corners(T), bag = new Map(), cell = (i) => { const k = Math.floor(i / 120); if (!bag.has(k)) bag.set(k, [new Bag(), new Bag()]); return bag.get(k); };
   const put = (i, side, tile, w, h, look, y0) => { i = ((i % N) + N) % N; if (T.tunnel[i]) return; const f = T.at((i - look / T.step) * T.step, {}); T.at(i * T.step, o); const d = side * (T.edge + 0.42), x = o.x + o.nx * d, z = o.z + o.nz * d, y = o.y - d * o.bank + y0, nx = f.nx * w / 2, nz = f.nz * w / 2, [b, p] = cell(i), u = tile / 5 + 0.002, v = (tile + 1) / 5 - 0.002; b.face([x - nx, y, z - nz], [x + nx, y, z + nz], [x + nx, y + h, z + nz], [x - nx, y + h, z - nz], [[u, 0], [v, 0], [v, 1], [u, 1]]); for (const s of [-0.7, 0.7]) p.tube([x + nx * s + f.tx * 0.05, y - y0 - 0.5, z + nz * s + f.tz * 0.05], [x + nx * s + f.tx * 0.05, y + h * 0.8, z + nz * s + f.tz * 0.05], 0.035, 0.035, 5); };
+  const taken = [], hold = (i, side) => { const s = ((i % N) + N) % N * T.step; if (taken.some(([a, q]) => q === side && Math.abs(gap(a, s, T.length)) < 6)) return false; taken.push([s, side]); return true; }; // 两块牌子不许插在一起；距离牌先占位，箭头让它
+  for (const c of list) { if (c.v > 62) continue;
+    let fast = 0; for (let q = 40; q < 130; q++) fast = Math.max(fast, T.limit[(c.a - q + N * 2) % N]); if (fast > c.v + 13) [150, 100, 50].forEach((m, k) => { const i = c.a - Math.round(m / T.step); if (hold(i, c.side)) put(i, c.side, 2 + k, 1.15, 0.95, 0, 1.0); });
+  }
   for (const c of list) {
     const len = (c.b - c.a) * T.step, n = clamp(Math.round(len / 13), 3, 8), tight = c.v < 47; if (c.v > 62) continue;
-    for (let k = 0; k < n; k++) put(Math.round(c.a + (c.b - c.a) * (0.12 + 0.8 * k / (n - 1 || 1))), c.side, c.dir > 0 ? 0 : 1, tight ? 1.5 : 1.15, tight ? 1.5 : 1.15, 22, 0.95);
-    let fast = 0; for (let q = 40; q < 130; q++) fast = Math.max(fast, T.limit[(c.a - q + N * 2) % N]); if (fast > c.v + 13) [150, 100, 50].forEach((m, k) => put(c.a - Math.round(m / T.step), c.side, 2 + k, 1.15, 0.95, 0, 1.0));
+    for (let k = 0; k < n; k++) { const i = Math.round(c.a + (c.b - c.a) * (0.12 + 0.8 * k / (n - 1 || 1))); if (hold(i, c.side)) put(i, c.side, c.dir > 0 ? 0 : 1, tight ? 1.5 : 1.15, tight ? 1.5 : 1.15, 22, 0.95); }
   }
   for (const [b, p] of bag.values()) { if (b.count) add(new THREE.Mesh(b.build(), board), { dist: 420, cast: true }); if (p.count) add(new THREE.Mesh(p.build(), steel), { dist: 140 }); }
   // 反光片：左黄右白，夜里能勾出路的走向
-  for (let i0 = 0; i0 < N; i0 += 80) { const b = new Bag(['tint']); for (let i = i0; i < Math.min(N, i0 + 80); i += 7) { T.at(i * T.step, o); const yaw = Math.atan2(o.tx, o.tz); for (const s of [-1, 1]) { const rail = !T.tunnel[i] && !T.bridge[i] && P.barrier[s > 0 ? 1 : 0] === 'rail', d = s * (T.edge + (T.tunnel[i] ? 0.18 : 0.1)); b.ex.tint = s < 0 ? [0.95, 0.5, 0.04] : [0.9, 0.9, 0.88]; b.box(o.x + o.nx * d, o.y - d * o.bank + (rail ? 0.73 : T.tunnel[i] ? 0.95 : T.bridge[i] ? 0.95 : 0.86), o.z + o.nz * d, 0.05, 0.11, 0.13, yaw); } } add(new THREE.Mesh(b.build(), std({ roughness: 0.5 }, { key: 'reflector', vis: true, vhead: 'attribute vec3 tint;varying vec3 vT;', vend: 'vT=tint;', head: 'varying vec3 vT;', color: 'diffuseColor.rgb=vT;', emit: retro(1.3) })), { dist: 260 }); }
+  for (let i0 = 0; i0 < N; i0 += 80) { const b = new Bag(['tint']); for (let i = i0; i < Math.min(N, i0 + 80); i += 7) { T.at(i * T.step, o); const yaw = Math.atan2(o.tx, o.tz); for (const s of [-1, 1]) { const rail = !T.tunnel[i] && !T.bridge[i] && P.barrier[s > 0 ? 1 : 0] === 'rail', d = s * (T.edge + (T.tunnel[i] ? 0.18 : 0.1)); b.ex.tint = s < 0 ? [0.95, 0.5, 0.04] : [0.9, 0.9, 0.88]; b.box(o.x + o.nx * d, o.y - d * o.bank + (rail ? 0.73 : T.tunnel[i] ? 0.95 : T.bridge[i] ? 0.95 : 0.86), o.z + o.nz * d, 0.05, 0.11, 0.13, yaw); } } W.bendable(add(new THREE.Mesh(b.build(), std({ roughness: 0.5 }, { key: 'reflector', vis: true, vhead: 'attribute vec3 tint;varying vec3 vT;', vend: 'vT=tint;', head: 'varying vec3 vT;', color: 'diffuseColor.rgb=vT;', emit: retro(1.3) })), { dist: 260 }), 0, 'cap'); }
 }
 
 // 刹车提示线：沿赛车线铺一条箭头带。红 = 现在的车速到那里太快，该刹车；绿 = 可以全油门

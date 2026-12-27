@@ -1,4 +1,5 @@
 // 把“直道 / 弯道”描述变成等距采样的闭合公路。坐标约定：前进 (sin yaw, cos yaw)，右侧 = (-fz, fx)，d > 0 在右边。
+export const rng = (s) => () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 export const wrap = (v, L) => { v %= L; return v < 0 ? v + L : v; };
 export const gap = (a, b, L) => { let d = (a - b) % L; if (d > L / 2) d -= L; else if (d < -L / 2) d += L; return d; };
 const STEP = 2;
@@ -39,16 +40,21 @@ export function buildTrack(def) {
   const x = mk(), y = mk(), z = mk(), tx = mk(), tz = mk(), k = mk(), bank = mk();
   for (let i = 0, j = 0; i < N; i++) { const s = i * step; while (cum[j + 1] < s) j++; const t = (s - cum[j]) / (cum[j + 1] - cum[j]), p = raw[j], q = raw[(j + 1) % m]; x[i] = p[0] + (q[0] - p[0]) * t; z[i] = p[1] + (q[1] - p[1]) * t; }
   if (def.y) { for (let i = 0; i < N; i++) y[i] = profile(def.y, i / N); blur(y, 8); }
+  // crest：短促的坡顶 [位置, 高, 上坡长, 下坡长]。全速冲过去四个轮子会离地
+  for (const [u, h, up, down] of def.crest || []) for (let i = 0; i < N; i++) { const e = gap(i * step, u * L, L), q = e < 0 ? -e / up : e / down; if (q < 1) y[i] += h * (0.5 + 0.5 * Math.cos(q * Math.PI)); }
   for (let i = 0; i < N; i++) { const a = (i + N - 1) % N, b = (i + 1) % N, dx = x[b] - x[a], dz = z[b] - z[a], h = Math.hypot(dx, dz); tx[i] = dx / h; tz[i] = dz / h; }
   for (let i = 0; i < N; i++) { const a = (i + N - 1) % N, b = (i + 1) % N; k[i] = (tx[a] * tz[b] - tz[a] * tx[b]) / (2 * step); } // k > 0：右弯
   blur(k, 2, 1); for (let i = 0; i < N; i++) bank[i] = Math.max(-1, Math.min(1, k[i] * 60)) * (def.bank ?? 0.06); blur(bank, 12);
+  // 城市和港湾是平地：弯道绕低的那一侧路边抬起来，否则内侧会沉到地面下面，路肩和白线全被盖住
+  if (def.flat) for (let i = 0; i < N; i++) y[i] += Math.abs(bank[i]) * ((def.half ?? 8) + (def.shoulder ?? 2.6) + 0.5);
+  const vert = mk(), vw = Math.max(1, Math.round(6 / step)); for (let i = 0; i < N; i++) { const a = y[(i + vw) % N], b = y[(i - vw + N) % N]; vert[i] = (a + b - 2 * y[i]) / (vw * step) ** 2; } blur(vert, 3); // 竖直方向的弯曲：坡顶为负，坡底为正
 
-  const half = def.half ?? 8, edge = half + (def.shoulder ?? 2.6), T = { def, id: def.id, name: def.name, length: L, N, step, half, edge, x, y, z, tx, tz, k, bank };
+  const half = def.half ?? 8, edge = half + (def.shoulder ?? 2.6), T = { def, id: def.id, name: def.name, length: L, N, step, half, edge, x, y, z, tx, tz, k, bank, vert };
   T.at = (s, o = {}) => {
     const f = wrap(s, L) / step, i = Math.floor(f) % N, j = (i + 1) % N, t = f - Math.floor(f);
     o.x = x[i] + (x[j] - x[i]) * t; o.y = y[i] + (y[j] - y[i]) * t; o.z = z[i] + (z[j] - z[i]) * t;
     let ax = tx[i] + (tx[j] - tx[i]) * t, az = tz[i] + (tz[j] - tz[i]) * t; const h = Math.hypot(ax, az); ax /= h; az /= h;
-    o.tx = ax; o.tz = az; o.nx = -az; o.nz = ax; o.k = k[i] + (k[j] - k[i]) * t; o.bank = bank[i] + (bank[j] - bank[i]) * t; o.slope = (y[j] - y[i]) / step; return o;
+    o.tx = ax; o.tz = az; o.nx = -az; o.nz = ax; o.k = k[i] + (k[j] - k[i]) * t; o.bank = bank[i] + (bank[j] - bank[i]) * t; o.slope = (y[j] - y[i]) / step; o.vert = vert[i] + (vert[j] - vert[i]) * t; return o;
   };
   // 从上次的位置附近找最近的一段，返回 s 和横向偏移 d
   T.locate = (px, pz, hint, o = {}) => {
@@ -64,7 +70,7 @@ export function buildTrack(def) {
   T.speedLimit = (lat, brake) => { const v = new Float64Array(N); for (let i = 0; i < N; i++) v[i] = Math.min(110, Math.sqrt(lat / Math.max(1e-5, Math.abs(k[i])))); for (let r = 0; r < 2; r++) for (let i = N - 1; i >= 0; i--) { const n = v[(i + 1) % N]; v[i] = Math.min(v[i], Math.sqrt(n * n + 2 * brake * step)); } return v; };
   // 立体交叉：桥面、隧道、车道、特殊段
   const seg = (list) => { const a = new Uint8Array(N); for (const [u0, u1, v = 1] of list || []) for (let i = 0; i < N; i++) { const u = i / N; if (u0 < u1 ? u >= u0 && u <= u1 : u >= u0 || u <= u1) a[i] = v; } return a; };
-  T.bridge = seg(def.bridge); T.tunnel = seg(def.tunnel); T.idx = (s) => Math.floor(wrap(s, L) / step) % N;
+  T.bridge = seg(def.bridge); T.tunnel = seg(def.tunnel); T.idx = (s) => Math.floor(wrap(s, L) / step) % N; T.soft = (s) => { const i = T.idx(s); return !!def.rail && !T.tunnel[i] && !T.bridge[i]; }; // 这一段是会被撞弯的钢护栏
   T.lanes = def.lanes; // [[d, 方向], ...]
   return T;
 }
