@@ -1,6 +1,7 @@
 // 比赛规则：车、车流、警车、路障、氮气、碰撞、名次。完全确定性，和画面无关。
 import { gap, wrap } from './track.js';
-import { drive, newState, SPECS, TOP, turnTo } from './car.js';
+import { drive, jolt, newState, ride, SPECS, TOP, turnTo } from './car.js';
+import { fly, launch, outline, overlap, push, shift, soft, velAt } from './body.js';
 import { racer, cop } from './ai.js';
 import { racingLine, lineSpeed } from './line.js';
 export { gap } from './track.js';
@@ -9,7 +10,10 @@ export const POINTS = [15, 12, 10, 8, 6, 4, 3, 2];
 export const rng = (s) => () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), P = {}, Q = {};
 export const REV = [0.66, 0.86]; // 完美起步的转速区间
-const GRAV = 15, MASS = { sedan: 1.05, suv: 1.3, van: 1.4, truck: 2.6 };
+const GRAV = 15;
+// 车流与路障的质量和轮廓；开着的车从车型表里取
+export const SIZE = { sedan: { m: 1.0, hw: 0.92, hl: 2.34, H: 1.45, cz: 0 }, suv: { m: 1.3, hw: 0.97, hl: 2.36, H: 1.74, cz: 0 }, van: { m: 1.4, hw: 0.99, hl: 2.6, H: 2.08, cz: 0 }, truck: { m: 2.8, hw: 1.22, hl: 4.05, H: 3.5, cz: -0.12 }, police: { m: 0.95, hw: 0.98, hl: 2.12, H: 1.2, cz: 0.2 }, barrier: { m: 0.05, hw: 0.87, hl: 0.28, H: 1.05, cz: 0 } };
+const sizeOf = (o) => { const S = o.spec; return S ? (S.size ??= { m: S.mass, hw: S.hw, hl: S.hl, H: S.H, cz: S.cz }) : SIZE[o.kind]; }, inertia = (q) => q.iz ??= q.m * (q.hw * q.hw + q.hl * q.hl) * 0.42, OA = {}, OB = {}, HIT = {}, VA = [0, 0, 0], VB = [0, 0, 0];
 
 export class Race {
   // entrants: [{id,name,color,spec,bot,skill}]；police: 0 关 / 1 普通 / 2 疯狂
@@ -32,9 +36,9 @@ export class Race {
       lap: -1, prog: -12 - row * 9 - (i % 2) * 4, best: 0, done: null, rank: i + 1, nitro: 0.35, drift: 0, driftT: 0, combo: 0, top: 0, driftSum: 0, downs: 0, busts: 0, arrest: 0, safe: 0, stuck: 0, wrong: 0, scrape: 0, slip: 0, kick: 0, spin: 0, rough: 0, err: 0, dmg: [0, 0, 0, 0], laps: [], bestLap: null, lapAt: 0, log: new Float64Array(this.marks * (this.laps + 1)).fill(-1), bestLog: null, logN: 0, rec: [], bestRec: null, recN: 0, hp: 1, seenT: {}, mode: 'race', target: null });
     this.put(c, s, d); this.cars.push(c); return c;
   }
-  put(c, s, d, v = 0) { const T = this.track; T.at(s, P); c.s = wrap(s, T.length); c.d = d; c.x = c.px = P.x + P.nx * d; c.z = c.pz = P.z + P.nz * d; c.y = c.py = P.y - d * P.bank; c.yaw = c.pyaw = Math.atan2(P.tx, P.tz); c.vx = P.tx * v; c.vz = P.tz * v; c.vy = c.w = c.wheel = c.slideDir = 0; c.vf = v; c.air = 0; c.aimD = d; c.jump = true; }
+  put(c, s, d, v = 0) { const T = this.track; T.at(s, P); c.s = wrap(s, T.length); c.d = d; c.x = c.px = P.x + P.nx * d; c.z = c.pz = P.z + P.nz * d; c.y = c.py = P.y - d * P.bank; c.yaw = c.pyaw = Math.atan2(P.tx, P.tz); c.vx = P.tx * v; c.vz = P.tz * v; c.vy = c.w = c.wheel = c.slideDir = c.daze = 0; c.rb = null; for (const k in c.sus) c.sus[k] = 0; c.vf = v; c.air = 0; c.groundY = undefined; c.aimD = d; c.jump = true; }
   ground(s, d) { const o = this.track.at(s, P); return o.y - d * o.bank; }
-  newTraffic(o) { const r = this.rand, kind = r() < 0.16 ? 'truck' : r() < 0.3 ? 'van' : r() < 0.45 ? 'suv' : 'sedan'; return Object.assign(o, { kind, long: kind === 'truck', hl: { truck: 3.9, van: 2.5, suv: 2.3, sedan: 2.25 }[kind], v0: (o.dir > 0 ? 17 : 19) + r() * 6 - (kind === 'truck' ? 4 : 0), v: 18, paint: Math.floor(r() * 8), on: true, loose: 0, x: 0, y: 0, z: 0, yaw: 0, px: 0, py: 0, pz: 0, pyaw: 0, vx: 0, vz: 0, w: 0, lane: o.d, braking: 0, fresh: true }); }
+  newTraffic(o) { const r = this.rand, kind = r() < 0.16 ? 'truck' : r() < 0.3 ? 'van' : r() < 0.45 ? 'suv' : 'sedan'; return Object.assign(o, { kind, ding: null, spin: 0, long: kind === 'truck', hl: { truck: 3.9, van: 2.5, suv: 2.3, sedan: 2.25 }[kind], v0: (o.dir > 0 ? 17 : 19) + r() * 6 - (kind === 'truck' ? 4 : 0), v: 18, rb: null, bangAt: 0, paint: Math.floor(r() * 8), on: true, loose: 0, x: 0, y: 0, z: 0, yaw: 0, px: 0, py: 0, pz: 0, pyaw: 0, vx: 0, vz: 0, w: 0, lane: o.d, braking: 0, fresh: true }); }
 
   step(dt) {
     for (const c of this.cars) { c.px = c.x; c.py = c.y; c.pz = c.z; c.pyaw = c.yaw; c.jump = false; }
@@ -60,21 +64,19 @@ export class Race {
 
   move(c, dt) {
     const T = this.track, L = T.length; c.hold = Math.max(0, c.hold - dt); c.safe = Math.max(0, c.safe - dt); c.flat = Math.max(0, c.flat - dt); c.scrape = Math.max(0, c.scrape - dt);
+    if (c.rb) { this.roll(c, dt); return; }
     let power = 1; if (c.cop) power = 1.12; else if (this.assist && c.done === null && this.lead) power = 1 + clamp((this.lead - c.prog - 40) / 2200, 0, 0.12); if (c.slip > 0) power += 0.14 * c.slip;
     c.kick = Math.max(0, c.kick - dt); c.spin = Math.max(0, c.spin - dt); const off = !c.air && !c.cop && Math.abs(c.d) > T.half + 0.15; c.rough += ((off ? 1 : 0) - c.rough) * Math.min(1, dt * 12); // 压上路肩：抓地变差、车身发抖
     if (c.down > 0) { this.tumble(c, dt); if (c.down <= 0) return; } else drive(c, dt, { mu: this.mu * (off ? 0.86 : 1), power });
     c.x += c.vx * dt; c.z += c.vz * dt;
     const s0 = c.s; T.locate(c.x, c.z, c.s, Q); let ds = gap(Q.s, s0, L); if (Math.abs(ds) > 12) ds = 0; c.s = Q.s; c.d = Q.d; c.prog += ds;
-    // 护栏
-    const lim = T.edge - c.spec.r + 0.05;
-    if (Math.abs(c.d) > lim) { T.at(c.s, P); const sg = Math.sign(c.d), nx = P.nx * sg, nz = P.nz * sg, over = Math.abs(c.d) - lim, vn = c.vx * nx + c.vz * nz; c.x -= nx * over; c.z -= nz * over; c.d = lim * sg;
-      if (vn > 0) { const j = vn * 1.22; c.vx -= nx * j; c.vz -= nz * j; const vt = c.vx * P.tx + c.vz * P.tz, along = Math.atan2(P.tx, P.tz) + (vt < 0 ? Math.PI : 0), off = turnTo(along - c.yaw); // 车身顺着护栏摆正
-        if (Math.abs(off) < 1.3) { c.yaw += off * Math.min(1, dt * (5 + vn * 0.9)); c.w *= 0.9; } const f = 1 - Math.min(0.32, vn * 0.011) - dt * 0.35; c.vx *= f; c.vz *= f; c.scrape = 0.09; if (vn > 2) c.slideDir = 0; if (vn > 3.5) { this.emit({ type: 'wall', car: c.i, power: vn, side: sg }); this.dent(c, nx, nz, vn); if (vn > (c.spec.fall || 99) * 0.95) this.spill(c, sg); if (c.cop && vn > 16) this.hurt(c, vn * 0.011, null); } } }
+    if (Math.abs(c.d) > T.edge - 2.6) this.rail(c, dt);
+    if (c.daze > 0.05 && c.vf > -4) { T.at(c.s, P); const off = turnTo(Math.atan2(P.tx, P.tz) - c.yaw); if (Math.abs(off) > 0.6) c.w -= (off - Math.sign(off) * 0.6) * 7 * dt; } // 被撞偏太多时帮一把，不至于掉头
     // 高度：腾空后按重力下落
     const g = this.ground(c.s, c.d), slopeV = (g - c.groundY) / dt; c.groundY ??= g;
-    if (c.air > 0 || c.y > g + 0.02) { c.vy -= GRAV * dt; c.y += c.vy * dt; if (c.y <= g) { const hit = Number.isFinite(slopeV) ? slopeV - c.vy : 0; if (hit > 3.5) this.emit({ type: 'land', car: c.i, power: hit }); c.y = g; c.air = 0; c.vy = Math.max(-20, Math.min(20, slopeV || 0)); } else c.air += dt; }
+    if (c.air > 0 || c.y > g + 0.02) { c.vy -= GRAV * dt; c.y += c.vy * dt; if (c.y <= g) { const hit = Number.isFinite(slopeV) ? slopeV - c.vy : 0; if (hit > 1.2) { c.sus.vh -= Math.min(1.5, hit * 0.17); c.sus.vp += Math.min(0.8, hit * 0.05); } if (hit > 3.5) this.emit({ type: 'land', car: c.i, power: hit }); c.y = g; c.air = 0; c.vy = Math.max(-20, Math.min(20, slopeV || 0)); } else c.air += dt; }
     else { const next = c.y + (c.vy - GRAV * dt) * dt; if (Number.isFinite(slopeV) && next > g + 0.012 && Math.abs(slopeV) < 40) { c.vy -= GRAV * dt; c.y = next; c.air = dt; } else { c.y = g; c.vy = clamp(slopeV || 0, -20, 20); } }
-    c.groundY = g;
+    c.groundY = g; ride(c, dt);
     if (c.cop) { this.copState(c, dt); return; }
 
     // 圈数。真人的行车轨迹每 0.1 秒记一次，用来放幽灵车
@@ -100,10 +102,38 @@ export class Race {
   gapTime(a, b) { const n = Math.min(a.logN, b.logN) - 1; return n < 0 ? null : a.log[n] - b.log[n]; }
   // 本圈比参考圈（默认自己的最快圈）快还是慢；负数是更快
   delta(c, ref = c.bestLog) { if (!ref || c.lap < 0 || c.done !== null) return null; const n = c.logN - 1 - c.lap * this.marks; return n < 1 || n >= ref.length ? null : c.log[c.logN - 1] - c.lapAt - ref[n]; }
-  // 车损只影响外观：记在前、后、左、右四个方向上。n 指向碰撞的来向
-  dent(c, nx, nz, hit) { if (hit < 4) return; const f = Math.sin(c.yaw) * nx + Math.cos(c.yaw) * nz, r = -Math.cos(c.yaw) * nx + Math.sin(c.yaw) * nz, k = Math.min(0.3, (hit - 3) * 0.018), D = c.dmg; if (Math.abs(f) > 0.45) D[f > 0 ? 0 : 1] = Math.min(1, D[f > 0 ? 0 : 1] + k * Math.abs(f)); if (Math.abs(r) > 0.45) D[r > 0 ? 3 : 2] = Math.min(1, D[r > 0 ? 3 : 2] + k * Math.abs(r)); }
+  // 护栏：车身四个角里碰到的那些一起受力，所以车头先擦上会自己被拨正，直着撞会停住
+  rail(c, dt) {
+    const T = this.track, z = sizeOf(c), B = outline(c, z.hw, z.hl, z.H, z.cz, OA); T.at(c.s, P); const sg = Math.sign(c.d), nx = P.nx * sg, nz = P.nz * sg; let over = 0, n = 0, X = 0, Z = 0; const lim = T.edge + 0.03;
+    for (let pass = 0; pass < 2; pass++) for (let i = 0; i < 4; i++) { const u = i & 1 ? B.hl : -B.hl, v = i & 2 ? B.hw : -B.hw, x = B.x + B.s * u + B.c * v, y = B.z + B.c * u - B.s * v, o = ((x - P.x) * P.nx + (y - P.z) * P.nz) * sg - lim; if (!pass) over = Math.max(over, o); else if (o > over - 0.05) { X += x; Z += y; n++; } }
+    if (over <= 0) return; X /= n; Z /= n; c.x -= nx * over; c.z -= nz * over; c.d -= sg * over; const iz = inertia(z), rx = X - c.x, rz = Z - c.z; velAt(c, rx, 0, rz, VA); const vn = VA[0] * nx + VA[2] * nz; c.scrape = 0.09; c.side = sg;
+    c.vx *= 1 - dt * 0.28; c.vz *= 1 - dt * 0.28; if (vn <= 0) return;
+    const e = vn > 9 ? 0.1 : 0.2, J = ((1 + e) * vn) / soft(c, z.m, iz, rx, 0, rz, nx, 0, nz), vt = VA[0] * P.tx + VA[2] * P.tz, Jt = clamp(vt / soft(c, z.m, iz, rx, 0, rz, P.tx, 0, P.tz), -J * 0.2, J * 0.2), jx = -nx * J - P.tx * Jt, jz = -nz * J - P.tz * Jt, w0 = c.w; push(c, z.m, iz, rx, 0, rz, jx, 0, jz); const dv = J / z.m;
+    const off = turnTo(Math.atan2(P.tx, P.tz) + (vt < 0 ? Math.PI : 0) - c.yaw); c.w = clamp(w0 + (c.w - w0) * 0.7, -5, 5); if (vn < 9 && Math.abs(off) < 0.7) { c.yaw += off * Math.min(1, dt * (4 + vn)); c.w *= 0.93; } // 轻擦时顺着护栏滑
+    if (vn > 2) { c.slideDir = 0; jolt(c, jx / z.m, jz / z.m); } if (vn > 5) c.daze = Math.min(1, c.daze + vn * 0.03);
+    if (vn > 3.5) { this.emit({ type: 'wall', car: c.i, power: vn, side: sg, x: X, y: c.y + 0.55, z: Z }); this.dent(c, X, Z, -nx, -nz, vn, 0.5); if (vn > (c.spec.fall || 99) * 0.95) this.spill(c, sg); if (c.cop && vn > 16) this.hurt(c, vn * 0.011, null); if (dv > c.spec.tough) this.wreck(c, -nx, -nz, dv, null); }
+  }
+  // 翻车：整台车交给三维刚体，翻滚到停下，然后回到赛道
+  wreck(c, fx, fz, dv, by) {
+    if (c.spec.bike || c.down > 0 || c.safe > 0 || c.cop || c.done !== null) return; const z = sizeOf(c); c.down = 2.5; c.slideDir = 0; c.nitro *= 0.8; c.drift = c.driftT = 0; c.wrecks = (c.wrecks || 0) + 1; this.toss(c, z, fx, fz, dv * 1.1); c.rb.v[1] += 1.2; this.emit({ type: 'wreck', car: c.i, power: dv, by: by ? by.i : -1, x: c.x, y: c.y + 0.6, z: c.z });
+    if (by && !by.cop && by !== c) { by.outs = (by.outs || 0) + 1; by.nitro = Math.min(1, by.nitro + 0.35); }
+  }
+  // 撞飞：受力点低于质心，所以车会被掀起来；(fx, fz) 是受力方向
+  toss(o, z, fx, fz, hit) { const f = this.ground(o.s, o.d), k = 1 / Math.max(0.8, z.m), T = this.track.at(o.s, P), s = Math.sin(o.yaw), c = Math.cos(o.yaw), rise = T.slope * (s * T.tx + c * T.tz) - T.bank * (s * T.nx + c * T.nz), b = o.rb || launch(o, z, -Math.atan(rise), 0); if (o.y < f) o.y = f; b.v[1] += clamp((hit - 7) * 0.1, 0, 3.4) * k; const w = clamp((hit - 9) * 0.17, 0, 6) * k * (0.45 + this.rand() * 0.55); b.w[0] -= fz * w; b.w[2] += fx * w; b.w[1] += (this.rand() - 0.5) * Math.min(3, hit * 0.12); return b; }
+  roll(c, dt) {
+    const L = this.track.length, s0 = c.s, bang = fly(c, this.track, dt), s = Math.sin(c.yaw), k = Math.cos(c.yaw); if (!c.cop) c.prog += gap(c.s, s0, L); c.vf = c.vx * s + c.vz * k; c.vr = c.beta = c.delta = c.burn = c.slipR = c.slipF = c.air = c.scrape = 0; c.gx *= 1 - dt * 5; c.gy *= 1 - dt * 5; c.rpm += (0.2 - c.rpm) * dt * 4;
+    this.bang(c, bang); if (c.cop) { this.copState(c, dt); return; } if ((c.down -= dt) <= 0) this.respawn(c, 25);
+  }
+  bang(o, v) { if (v > 2.6 && this.t > (o.bangAt || 0)) { o.bangAt = this.t + 0.16; this.emit({ type: 'slam', car: o.spec ? o.i : -1, power: v, x: o.x, y: o.y + 0.3, z: o.z, vx: o.vx, vz: o.vz }); } }
+  // 车损只影响外观：dmg 记前、后、左、右四面的总量，dents 记具体撞在哪。(px, pz) 接触点，(nx, nz) 受力方向
+  dent(c, px, pz, nx, nz, hit, h = 0.6) {
+    if (hit > 3.5 && !c.spec && c.kind !== 'police' && c.kind !== 'barrier') { const s = Math.sin(c.yaw), k = Math.cos(c.yaw), q = SIZE[c.kind], dx = px - c.x, dz = pz - c.z, deep = Math.min(0.42, (hit - 2) * 0.016); if (!c.ding || c.ding[4] < deep) c.ding = [clamp(dx * k - dz * s, -q.hw, q.hw), clamp(dx * s + dz * k, -q.hl, q.hl), nx * k - nz * s, nx * s + nz * k, deep]; return; }
+    if (hit < 3.5 || !c.dmg) return; const s = Math.sin(c.yaw), k = Math.cos(c.yaw), f = -(s * nx + k * nz), r = k * nx - s * nz, q = Math.min(0.3, (hit - 3) * 0.018), D = c.dmg; if (Math.abs(f) > 0.45) D[f > 0 ? 0 : 1] = Math.min(1, D[f > 0 ? 0 : 1] + q * Math.abs(f)); if (Math.abs(r) > 0.45) D[r > 0 ? 3 : 2] = Math.min(1, D[r > 0 ? 3 : 2] + q * Math.abs(r));
+    const S = c.spec, dx = px - c.x, dz = pz - c.z, x = clamp(dx * k - dz * s, -S.hw, S.hw), z = clamp(dx * s + dz * k, S.cz - S.hl, S.cz + S.hl), deep = Math.min(0.3, (hit - 2) * 0.012), L = c.dents, old = L.find((d) => Math.hypot(d[0] - x, d[2] - z) < 0.55); c.dentN++;
+    if (old) { old[5] = Math.min(0.34, old[5] + deep * 0.7); old[6] = Math.min(1.15, old[6] + 0.05); } else { const d = [x, h + (this.rand() - 0.5) * 0.16, z, nx * k - nz * s, nx * s + nz * k, deep, 0.5 + Math.min(0.5, hit * 0.022)]; if (L.length < 6) L.push(d); else L[L.reduce((a, e, i) => (e[5] < L[a][5] ? i : a), 0)] = d; }
+  }
   finish(c) { c.done = this.t; this.lastDone = this.t; if (this.firstDone === null && !c.bot) this.firstDone = this.t; else if (this.firstDone === null) this.firstDone = this.t; c.lap = this.laps; if (c.drift > 22) c.driftSum += c.drift; c.drift = 0; this.rank(); this.emit({ type: 'finish', car: c.i, rank: c.rank }); }
-  respawn(c, v = 18) { const T = this.track; let d = 0, best = -1; for (const x of [0, -2.6, 2.6, -5, 5]) { let m = 99; for (const o of [...this.cars, ...this.traffic, ...this.props]) if (o !== c && !o.out && Math.abs(gap(o.s, c.s, T.length)) < 14) m = Math.min(m, Math.abs(o.d - x)); if (m > best + 0.5) { best = m; d = x; } } const g = c.groundY; this.put(c, c.s, d, v); c.groundY = undefined; c.hold = c.down = 0; c.stuck = c.wrong = 0; c.safe = 2; c.arrest = 0; c.drift = 0; this.emit({ type: 'respawn', car: c.i }); }
+  respawn(c, v = 18) { const T = this.track; let d = 0, best = -1; for (const x of [0, -2.6, 2.6, -5, 5]) { let m = 99; for (const o of [...this.cars, ...this.traffic, ...this.props]) if (o !== c && !o.out && Math.abs(gap(o.s, c.s, T.length)) < 14) m = Math.min(m, Math.abs(o.d - x)); if (m > best + 0.5) { best = m; d = x; } } const g = c.groundY; this.put(c, c.s, d, v); c.groundY = undefined; c.w = 0; c.hold = c.down = 0; c.stuck = c.wrong = 0; c.safe = 2; c.arrest = 0; c.drift = 0; this.emit({ type: 'respawn', car: c.i }); }
   // 摩托摔车：人车沿路面滑行，停稳后扶起来继续
   spill(c, side = 1) { if (!c.spec.bike || c.down > 0 || c.safe > 0 || c.cop) return; c.down = 1.9; c.side = side; c.slideDir = 0; c.falls = (c.falls || 0) + 1; c.w = side * (1.5 + this.rand() * 2); c.nitro *= 0.8; c.drift = c.driftT = 0; this.emit({ type: 'spill', car: c.i, power: 14 }); }
   tumble(c, dt) { const v = Math.hypot(c.vx, c.vz), f = Math.max(0, 1 - (dt * 9) / Math.max(v, 0.3)); c.vx *= f; c.vz *= f; c.w *= 1 - dt * 1.5; c.yaw -= c.w * dt; c.vf = c.vx * Math.sin(c.yaw) + c.vz * Math.cos(c.yaw); c.vr = c.beta = c.delta = c.burn = c.slipR = c.slipF = 0; c.gx *= 1 - dt * 5; c.gy *= 1 - dt * 5; c.rpm += (0.2 - c.rpm) * dt * 4; if ((c.down -= dt) <= 0) this.respawn(c, 20); }
@@ -138,51 +168,49 @@ export class Race {
     // 逮捕：玩家被逼得几乎停住，且警车就在旁边
     for (const o of this.racers) { if (o.done !== null || o.quit || o.safe > 0 || o.hold > 0 || o.down > 0) continue; const near = Math.abs(gap(o.s, c.s, L)) < 9 && Math.abs(o.d - c.d) < 7; const v = Math.abs(o.vf); if (near && v < 17) { o.arrest += dt * (v < 7 ? 0.8 : 0.5); if (o.arrest >= 1) { o.arrest = 0; o.busts++; o.hold = 3; o.safe = 5.5; o.vx = o.vz = 0; o.busted = 3; this.emit({ type: 'busted', car: o.i }); c.target = null; } } }
   }
-  hurt(c, dmg, by) { if (!c.cop || c.mode === 'wreck') return; c.hp -= dmg; if (c.hp <= 0) { c.mode = 'wreck'; c.dead = 0; c.w += (this.rand() - 0.5) * 7; this.emit({ type: 'takedown', car: by ? by.i : -1, cop: c.i, x: c.x, y: c.y, z: c.z }); if (by && !by.cop) { by.downs++; by.nitro = Math.min(1, by.nitro + 0.45); } } }
+  hurt(c, dmg, by) { if (!c.cop || c.mode === 'wreck') return; c.hp -= dmg; if (c.hp <= 0) { c.mode = 'wreck'; c.dead = 0; const v = Math.hypot(c.vx, c.vz) || 1, sd = this.rand() < 0.5 ? 1 : -1; this.toss(c, sizeOf(c), (c.vz / v) * sd, (-c.vx / v) * sd, 17 + this.rand() * 14); c.rb.v[1] += 1.6; this.emit({ type: 'takedown', car: by ? by.i : -1, cop: c.i, x: c.x, y: c.y, z: c.z }); if (by && !by.cop) { by.downs++; by.nitro = Math.min(1, by.nitro + 0.45); } } }
 
   // ---- 车流 ----
   moveTraffic(dt) {
     const T = this.track, L = T.length;
     for (const o of this.traffic) {
       if (!o.on) { if ((o.off -= dt) <= 0) { const far = this.racers.every((c) => { const a = gap(o.s, c.s, L); return a > 330 || a < -160; }); if (far) { Object.assign(o, this.newTraffic({ i: o.i, s: o.s, d: o.lane, dir: o.dir })); o.lane = o.d; } else o.s = wrap(o.s + 60, L); } continue; }
-      if (o.loose) { // 被撞飞：当成滑动的铁块
-        o.loose += dt; const v = Math.hypot(o.vx, o.vz), f = Math.max(0, 1 - (dt * 7.5) / Math.max(v, 0.4)); o.vx *= f; o.vz *= f; o.w *= 1 - dt * 1.4; o.x += o.vx * dt; o.z += o.vz * dt; o.yaw += o.w * dt; T.locate(o.x, o.z, o.s, Q); o.s = Q.s; o.d = Q.d; const lim = T.edge - 0.9; if (Math.abs(o.d) > lim) { T.at(o.s, P); const sg = Math.sign(o.d), vn = (o.vx * P.nx + o.vz * P.nz) * sg, ov = Math.abs(o.d) - lim; o.x -= P.nx * sg * ov; o.z -= P.nz * sg * ov; if (vn > 0) { o.vx -= P.nx * sg * vn * 1.4; o.vz -= P.nz * sg * vn * 1.4; } o.d = lim * sg; }
-        o.y = this.ground(o.s, o.d); if (o.loose > 7) { o.on = false; o.off = 3; } continue;
-      }
+      if (o.loose) { o.loose += dt; this.bang(o, fly(o, T, dt)); if (o.loose > 8) { o.on = false; o.rb = null; o.off = 3; } continue; } // 被撞飞后按三维刚体翻滚
       let want = o.v0; const see = (s, d, v) => { const a = gap(s, o.s, L) * o.dir; if (a > 0 && a < 34 && Math.abs(d - o.d) < 2) want = Math.min(want, Math.max(0, v * o.dir + (a - 11) * 0.7)); };
       for (const q of this.traffic) if (q !== o && q.on) see(q.s, q.d, q.loose ? 0 : q.v * q.dir); for (const q of this.props) if (!q.hit) see(q.s, q.d, 0); for (const c of this.cars) if (!c.out) see(c.s, c.d, c.vf);
-      o.braking = want < o.v - 1.5 ? 0.25 : Math.max(0, o.braking - dt); o.v += clamp(want - o.v, -11 * dt, 3 * dt); if (o.v < 0) o.v = 0;
+      o.braking = want < o.v - 1.5 ? 0.25 : Math.max(0, o.braking - dt); o.v += clamp(want - o.v, -11 * dt, 3 * dt); if (o.v < 0) o.v = 0; o.spin = (o.spin + o.v * dt * 2.7) % 6.2832;
       o.s = wrap(o.s + o.v * o.dir * dt, L); o.d += (o.lane - o.d) * dt; T.at(o.s, P); o.x = P.x + P.nx * o.d; o.z = P.z + P.nz * o.d; o.y = P.y - o.d * P.bank; o.yaw = Math.atan2(P.tx * o.dir, P.tz * o.dir); o.vx = P.tx * o.v * o.dir; o.vz = P.tz * o.v * o.dir;
       if (o.fresh) { o.fresh = false; o.px = o.x; o.py = o.y; o.pz = o.z; o.pyaw = o.yaw; }
     }
   }
-  moveProps(dt) { const T = this.track; for (const o of this.props) { if (!o.hit || o.flatten) continue; o.hit += dt; const v = Math.hypot(o.vx, o.vz), f = Math.max(0, 1 - ((o.y > o.gy + 0.02 ? 0.4 : 9) * dt) / Math.max(v, 0.4)); o.vx *= f; o.vz *= f; o.w *= 1 - dt * 1.2; o.vy -= GRAV * dt; o.x += o.vx * dt; o.z += o.vz * dt; o.yaw += o.w * dt; T.locate(o.x, o.z, o.s, Q); o.s = Q.s; o.d = Q.d; o.gy = this.ground(o.s, o.d); o.y = Math.max(o.gy, o.y + o.vy * dt); if (o.y <= o.gy) o.vy = Math.max(0, -o.vy * 0.3); const lim = T.edge - 0.6; if (Math.abs(o.d) > lim) { T.at(o.s, P); const sg = Math.sign(o.d), ov = Math.abs(o.d) - lim, vn = (o.vx * P.nx + o.vz * P.nz) * sg; o.x -= P.nx * sg * ov; o.z -= P.nz * sg * ov; if (vn > 0) { o.vx -= P.nx * sg * vn * 1.3; o.vz -= P.nz * sg * vn * 1.3; } } } }
+  moveProps(dt) { for (const o of this.props) if (o.rb) { o.hit += dt; const v = fly(o, this.track, dt); if (o.kind === 'police') this.bang(o, v); } }
 
-  // ---- 碰撞：每辆车由前后两个圆组成 ----
+  // ---- 碰撞：长方形轮廓、带摩擦和转动的冲量 ----
   collide() {
     const L = this.track.length, cars = this.cars; if (this.mode === 'time') return;
-    for (let i = 0; i < cars.length; i++) { const a = cars[i]; if (a.out || a.down > 0) continue;
-      for (let j = i + 1; j < cars.length; j++) { const b = cars[j]; if (b.out || b.down > 0 || Math.abs(gap(a.s, b.s, L)) > 7 || Math.abs(a.y - b.y) > 2.5) continue; this.bump(a, b, a.spec.mass, b.spec.mass); }
-      for (const o of this.traffic) if (o.on && Math.abs(gap(a.s, o.s, L)) < 9) this.bump(a, o, a.spec.mass, MASS[o.kind], o.hl);
+    for (let i = 0; i < cars.length; i++) { const a = cars[i]; if (a.out || (a.down > 0 && !a.rb)) continue;
+      for (let j = i + 1; j < cars.length; j++) { const b = cars[j]; if (b.out || (b.down > 0 && !b.rb) || Math.abs(gap(a.s, b.s, L)) > 7) continue; this.bump(a, b); }
+      for (const o of this.traffic) if (o.on && Math.abs(gap(a.s, o.s, L)) < 9) this.bump(a, o);
       for (const o of this.props) { if (Math.abs(gap(a.s, o.s, L)) > 6) continue;
         if (o.flatten) { if (Math.abs(gap(a.s, o.s, L)) < 0.9 && Math.abs(a.d - o.d) < o.r && a.flat <= 0 && !a.cop && a.safe <= 0) { a.flat = a.spec.flat; this.emit({ type: 'flat', car: a.i }); } continue; }
-        if (o.kind === 'police') this.bump(a, o, a.spec.mass, 0.9, o.hl); else if (!o.hit) { const dx = o.x - a.x, dz = o.z - a.z; if (dx * dx + dz * dz < 7) { const f = a.vx * Math.sin(a.yaw) + a.vz * Math.cos(a.yaw); if (Math.abs(dx * -Math.cos(a.yaw) + dz * Math.sin(a.yaw)) < 0.7 + a.spec.r) { o.hit = 0.01; o.gy = o.y; o.vx = a.vx * 1.05; o.vz = a.vz * 1.05; o.vy = 2 + Math.abs(f) * 0.09; o.w = (this.rand() - 0.5) * 12; const k = 1 - 0.05 / a.spec.mass; a.vx *= k; a.vz *= k; this.emit({ type: 'smash', car: a.i, x: o.x, y: o.y, z: o.z }); if (f > 1.6 * (a.spec.fall || 99)) this.spill(a, 1); } } } } }
+        if (o.kind === 'police') this.bump(a, o); else if (!o.hit && !a.rb) { const z = sizeOf(a), q = SIZE.barrier; if (!overlap(outline(a, z.hw, z.hl, z.H, z.cz, OA), outline(o, q.hw, q.hl, q.H, 0, OB), HIT)) continue; const f = Math.abs(a.vf), R = () => this.rand() - 0.5; o.hit = 0.01; o.vx = a.vx * (0.95 + this.rand() * 0.2); o.vz = a.vz * (0.95 + this.rand() * 0.2); o.vy = 1.5 + f * 0.1; const b = launch(o, q); b.w[0] = (a.vz / (f + 1)) * f * 0.12 + R() * 4; b.w[2] = (-a.vx / (f + 1)) * f * 0.12 + R() * 4; b.w[1] = R() * 9; b.v[0] += R() * f * 0.12; b.v[2] += R() * f * 0.12;
+          const k = 1 - 0.04 / a.spec.mass; a.vx *= k; a.vz *= k; jolt(a, -a.vx * 0.05, -a.vz * 0.05); this.emit({ type: 'smash', car: a.i, x: o.x, y: o.y, z: o.z }); if (f > 1.6 * (a.spec.fall || 99)) this.spill(a, 1); } } }
+    const T = this.traffic; for (let i = 0; i < T.length; i++) if (T[i].on && T[i].loose) for (let j = 0; j < T.length; j++) if (j !== i && T[j].on && (j > i || !T[j].loose) && Math.abs(gap(T[i].s, T[j].s, L)) < 8) this.bump(T[i], T[j]); // 连环撞
   }
-  bump(a, b, ma, mb, hl) { // ma/mb：质量；hl：车流和路障的半长
-    if (a.safe > 0 && !b.cop && b.i !== undefined && b.spec) return; const A = a.spec, S = b.spec, Ra = A.r, Rb = S ? S.r : 1, R2 = Ra + Rb, oa = A.off, ob = S ? S.off : Math.max(0.2, hl - 1), m = A.n, n = Math.max(S ? S.n : 2, Math.ceil((2 * ob) / (R2 > 1.7 ? 3 : 1.3)) + 1); let bd = 1e9, bx, bz, pa, pb;
-    const sa = Math.sin(a.yaw), ca = Math.cos(a.yaw), sb = Math.sin(b.yaw), cb = Math.cos(b.yaw);
-    for (let w = 0; w < m; w++) for (let q = 0; q < n; q++) { const i = (w / (m - 1)) * 2 - 1, j = (q / (n - 1)) * 2 - 1, dx = b.x + sb * ob * j - a.x - sa * oa * i, dz = b.z + cb * ob * j - a.z - ca * oa * i, d = dx * dx + dz * dz; if (d < bd) { bd = d; bx = dx; bz = dz; pa = i * oa; pb = j * ob; } }
-    if (bd >= R2 * R2) return; const dist = Math.sqrt(bd) || 0.01, nx = bx / dist, nz = bz / dist, pen = R2 - dist, tm = ma + mb; if (pen <= 0) return;
-    a.x -= nx * pen * (mb / tm); a.z -= nz * pen * (mb / tm); if (!b.spec && !b.loose && !b.hit) { /* 车流和路障第一次被撞后才变成自由物体 */ } else { b.x += nx * pen * (ma / tm); b.z += nz * pen * (ma / tm); }
-    const rv = (b.vx - a.vx) * nx + (b.vz - a.vz) * nz; if (rv >= 0) return; const im = 1 / ma, jm = 1 / mb, J = (-1.28 * rv) / (im + jm), hit = -rv;
-    a.vx -= nx * J * im; a.vz -= nz * J * im; b.vx += nx * J * jm; b.vz += nz * J * jm;
-    if (hit > 4) { if (a.dmg) this.dent(a, nx, nz, hit); if (b.dmg) this.dent(b, -nx, -nz, hit); }
-    // 偏心撞击带来旋转。a.w 向右为正，yaw 向左为正，所以符号相反
-    const ta = (sa * pa) * nz - (ca * pa) * nx, tb = (sb * pb) * nz - (cb * pb) * nx; const spin = 0.2; if (a.w !== undefined) a.w += clamp(ta * J * im * spin * (a.spec ? 1 : -1), -1.7, 1.7); if (b.spec) b.w -= clamp(tb * J * jm * spin, -1.7, 1.7); else b.w = (b.w || 0) + clamp(tb * J * jm * 0.35, -4, 4);
-    if (!b.spec) { if (b.kind === 'police' ? !b.hit : !b.loose) { if (hit > 2.2 || b.kind === 'police') { if (b.kind === 'police' && !('lane' in b)) { b.hit = 0.01; b.gy = b.y; b.vy = 0; } else b.loose = 0.01; } } }
-    if (hit > 5 && !!a.cop !== !!b.cop && a.spec && b.spec) { const o = a.cop ? b : a; if (o.done === null && !o.quit && !(o.safe > 0) && !(o.hold > 0)) o.arrest = Math.min(0.92, o.arrest + Math.min(0.24, hit * 0.018)); } // 被警车撞也会涨逮捕条
-    if (hit > 2.5) { this.emit({ type: 'crash', car: a.i, other: b.spec ? b.i : -1, power: hit, x: a.x + nx * Ra, y: a.y + 0.6, z: a.z + nz * Ra }); if (a.cop) this.hurt(a, Math.max(0, hit - 5) * 0.024 * (S ? S.mass : 1), S ? b : null); if (b.cop) this.hurt(b, Math.max(0, hit - 5) * 0.024 * A.mass, a.cop ? null : a); }
-    const tough = S ? 1.5 : 1; if (A.fall && hit > A.fall * tough) this.spill(a, nx * ca - nz * sa > 0 ? -1 : 1); if (S?.fall && hit > S.fall * tough) this.spill(b, nx * cb - nz * sb > 0 ? 1 : -1);
+  bump(a, b) {
+    const S = a.spec, Z = b.spec; if (S && Z && !b.cop && !a.cop && (a.safe > 0 || b.safe > 0)) return; const za = sizeOf(a), zb = sizeOf(b), A = outline(a, za.hw, za.hl, za.H, za.cz, OA), B = outline(b, zb.hw, zb.hl, zb.H, zb.cz, OB); if (A.y0 > B.y1 - 0.12 || B.y0 > A.y1 - 0.12 || !overlap(A, B, HIT)) return;
+    const { x: nx, z: nz, pen, px, pz } = HIT, still = !Z && !b.rb, tm = za.m + zb.m, y = clamp((Math.max(A.y0, B.y0) + Math.min(A.y1, B.y1)) / 2, Math.max(A.y0, B.y0), Math.max(A.y0, B.y0) + 0.55), ka = still ? 1 : zb.m / tm, kb = still ? 0 : za.m / tm; shift(a, -nx * pen * ka, -nz * pen * ka); if (kb) shift(b, nx * pen * kb, nz * pen * kb);
+    const com = (o) => (o.rb ? o.rb.p[1] : y), at = (o, i) => (o.rb ? o.rb.p[i] : i ? o.z : o.x); let bx = px - at(b, 0), bz = pz - at(b, 2); const ax = px - at(a, 0), az = pz - at(a, 2), ay = y - com(a); velAt(a, ax, ay, az, VA); velAt(b, bx, y - com(b), bz, VB);
+    const rv = (VB[0] - VA[0]) * nx + (VB[2] - VA[2]) * nz; if (rv >= 0) return; const hit = -rv; // 车流和路障第一次被撞重了才变成自由的刚体
+    if (still && (hit > 2.2 || b.kind === 'police')) { if (b.kind === 'police') b.hit = 0.01; else b.loose = 0.01; this.toss(b, zb, nx, nz, hit); bx = px - b.rb.p[0]; bz = pz - b.rb.p[2]; } else if (b.rb && hit > 12) this.toss(b, zb, nx, nz, hit * 0.7);
+    const by = y - com(b), ia = inertia(za), ib = inertia(zb), Kn = soft(a, za.m, ia, ax, ay, az, nx, 0, nz) + soft(b, zb.m, ib, bx, by, bz, nx, 0, nz), J = ((1 + (hit > 12 ? 0.1 : 0.26)) * hit) / Kn, tx = -nz, tz = nx, vt = (VB[0] - VA[0]) * tx + (VB[2] - VA[2]) * tz, Jt = clamp(-vt / (soft(a, za.m, ia, ax, ay, az, tx, 0, tz) + soft(b, zb.m, ib, bx, by, bz, tx, 0, tz)), -J * 0.3, J * 0.3), jx = nx * J + tx * Jt, jz = nz * J + tz * Jt, wa = a.w, wb = b.w;
+    push(a, za.m, ia, ax, ay, az, -jx, 0, -jz); if (!still || b.rb) push(b, zb.m, ib, bx, by, bz, jx, 0, jz);
+    for (const [o, z, w, k] of [[a, za, wa, -1], [b, zb, wb, 1]]) if (o.spec && !o.rb) { o.w = clamp(w + (o.w - w) * 0.8, -5.2, 5.2); const dv = J / z.m; if (hit > 1.5) jolt(o, (jx * k) / z.m, (jz * k) / z.m); if (dv > 2.5) { o.daze = Math.min(1, o.daze + dv * 0.055); if (dv > 5) o.slideDir = 0; } }
+    if (hit > 3.5) { this.dent(a, px, pz, -nx, -nz, hit, y - a.y); this.dent(b, px, pz, nx, nz, hit, y - b.y); }
+    if (hit > 5 && !!a.cop !== !!b.cop && S && Z) { const o = a.cop ? b : a; if (o.done === null && !o.quit && !(o.safe > 0) && !(o.hold > 0) && !(o.down > 0)) o.arrest = Math.min(0.92, o.arrest + Math.min(0.24, hit * 0.018)); } // 被警车撞也会涨逮捕条
+    if (hit > 2.5) { this.emit({ type: 'crash', car: S ? a.i : -1, other: Z ? b.i : -1, power: hit, x: px, y, z: pz, nx, nz, vx: (VA[0] + VB[0]) / 2, vz: (VA[2] + VB[2]) / 2 }); if (a.cop) this.hurt(a, Math.max(0, hit - 5) * 0.024 * (Z ? Z.mass : 1), Z ? b : null); if (b.cop) this.hurt(b, Math.max(0, hit - 5) * 0.024 * za.m, a.cop || !S ? null : a); }
+    const tough = Z && S ? 1.5 : 1; if (S?.fall && hit > S.fall * tough) this.spill(a, nx * A.c - nz * A.s > 0 ? -1 : 1); if (Z?.fall && hit > Z.fall * tough) this.spill(b, nx * B.c - nz * B.s > 0 ? 1 : -1);
+    if (S && J / za.m > S.tough) this.wreck(a, -nx, -nz, J / za.m, Z ? b : null); if (Z && J / zb.m > Z.tough) this.wreck(b, nx, nz, J / zb.m, S ? a : null);
   }
 
   rank() { const r = this.racers; this.ranking = r.slice().sort((a, b) => (this.mode === 'time' ? (a.bestLap ?? 1e9) - (b.bestLap ?? 1e9) || b.prog - a.prog : 0) || (a.done !== null || b.done !== null ? (a.done ?? 1e9) - (b.done ?? 1e9) || b.prog - a.prog : b.prog - a.prog)); this.ranking.forEach((c, i) => { c.rank = i + 1; }); this.lead = this.ranking.find((c) => c.done === null)?.prog ?? 0; }

@@ -23,7 +23,7 @@ function receive(m) {
   else if (m.t === 'state') { st = m; render(); }
   else if (m.t === 'full') { joined = false; show('join'); $('joinmsg').textContent = '已经坐满 8 人了'; }
   else if (m.t === 'kicked') { joined = false; me = null; $('menu').hidden = true; show('join'); $('joinmsg').textContent = '你已离开比赛，可以重新上车'; }
-  else if (m.t === 'fx' && m.k === 'rough') navigator.vibrate?.(35); else if (m.t === 'fx') { const hard = (m.k === 'crash' || m.k === 'wall') && m.p > 5, cls = m.k === 'busted' || m.k === 'flat' || m.k === 'spill' || hard ? 'hit' : ['takedown', 'finish', 'near'].includes(m.k) ? 'nice' : ''; if (cls) { app.classList.remove('hit', 'nice'); void app.offsetWidth; app.classList.add(cls); } navigator.vibrate?.(m.k === 'busted' ? [120, 60, 120] : m.k === 'takedown' || m.k === 'finish' ? [60, 50, 140] : m.k === 'near' ? 12 : Math.min(120, 15 + m.p * 6)); }
+  else if (m.t === 'fx' && m.k === 'rough') navigator.vibrate?.(35); else if (m.t === 'fx') { const hard = (m.k === 'crash' || m.k === 'wall') && m.p > 5, cls = m.k === 'busted' || m.k === 'flat' || m.k === 'spill' || m.k === 'wreck' || hard ? 'hit' : ['takedown', 'finish', 'near'].includes(m.k) ? 'nice' : ''; if (cls) { app.classList.remove('hit', 'nice'); void app.offsetWidth; app.classList.add(cls); } navigator.vibrate?.(m.k === 'busted' ? [120, 60, 120] : m.k === 'takedown' || m.k === 'finish' ? [60, 50, 140] : m.k === 'near' ? 12 : Math.min(120, 15 + m.p * 6)); }
 }
 const show = (id) => { for (const k of ['join', 'wait', 'drive']) $(k).hidden = k !== id; };
 function render() {

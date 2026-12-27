@@ -11,19 +11,19 @@ export const PLACES = {
     sky: { map: 'sky_sunset', gain: [1.05, 0.98, 0.9], sunU: 0.5999, sunEl: 7.5, sunAz: 148, disc: [1.0, 0.72, 0.4], ground: [0.12, 0.09, 0.06] }, sun: { color: [1, 0.62, 0.32], k: 7.5 }, env: 0.62, shadow: true,
     fog: { density: 0.00062, falloff: 0.006, base: 0, color: [0.40, 0.42, 0.50], sun: [2.1, 1.15, 0.5], max: 0.92 }, lampK: 0, wet: 0, beam: 0,
     look: { expo: 0.92, bloom: 0.055, ssr: 0, sat: 1.14, contrast: 0.34, lift: [0.004, 0.004, 0.012], gain: [1.05, 1.0, 0.95], shaft: 0.42 }, ground: 'grass', barrier: ['rail', 'rail'], sea: -4,
-    trees: { list: ['island_tree_02', 'tree_small_02'], n: 1500, size: [1.5, 2.5], min: 5, max: 150 }, shrubs: { n: 1300 }, rocks: { n: 260 }, grass: { n: 17000, lo: [84, 82, 40], hi: [186, 172, 104], s: 1.0, seed: true, cover: 0.4 },
+    trees: { list: ['island_tree_02', 'tree_small_02'], n: 1500, size: [1.5, 2.5], min: 5, max: 150 }, shrubs: { n: 1300 }, rocks: { n: 260 }, grass: { n: 17000, lo: [84, 82, 40], hi: [186, 172, 104], s: 1.0, seed: true, cover: 0.4, lawn: 90000 },
   },
   alpine: {
     sky: { map: 'sky_mist', gain: [0.72, 0.76, 0.8], sunU: 0.615, sunEl: 34, sunAz: 60, ground: [0.1, 0.11, 0.09] }, sun: { color: [1, 0.96, 0.88], k: 1.5 }, env: 0.85, shadow: true,
     fog: { density: 0.0034, falloff: 0.009, base: 0, color: [0.50, 0.535, 0.57], sun: [0.86, 0.83, 0.76], max: 0.985 }, lampK: 0, wet: 0.72, beam: 0.25,
     look: { expo: 0.98, bloom: 0.05, ssr: 1.0, sat: 0.98, contrast: 0.36, lift: [0.004, 0.008, 0.01], gain: [0.98, 1.0, 1.02], shaft: 0 }, ground: 'forest', barrier: ['rail', 'rail'],
-    trees: { list: ['fir_sapling_medium_a', 'fir_sapling_medium_b'], n: 6800, size: [1.2, 2.9], min: 3.2, max: 170 }, shrubs: { n: 900 }, rocks: { n: 240 }, grass: { n: 17000, lo: [44, 56, 22], hi: [122, 140, 62], s: 0.95, cover: 0.38 },
+    trees: { list: ['fir_sapling_medium_a', 'fir_sapling_medium_b'], n: 6800, size: [1.2, 2.9], min: 3.2, max: 170 }, shrubs: { n: 900 }, rocks: { n: 240 }, grass: { n: 17000, lo: [44, 56, 22], hi: [122, 140, 62], s: 0.95, cover: 0.38, lawn: 95000, bare: 0.32 },
   },
   canyon: {
     sky: { map: 'sky_day', gain: [1.25, 1.2, 1.12], sunU: 0.595, sunEl: 40, sunAz: 235, disc: [1, 0.95, 0.85], ground: [0.22, 0.13, 0.08] }, sun: { color: [1, 0.9, 0.74], k: 6.6 }, env: 0.9, shadow: true,
     fog: { density: 0.00042, falloff: 0.004, base: 0, color: [0.50, 0.50, 0.55], sun: [0.95, 0.78, 0.6], max: 0.9 }, lampK: 0, wet: 0, beam: 0,
     look: { expo: 0.74, bloom: 0.045, ssr: 0, sat: 1.1, contrast: 0.36, lift: [0.006, 0.004, 0.004], gain: [1.05, 1.0, 0.95], shaft: 0 }, ground: 'sand', barrier: ['rail', 'rail'],
-    trees: null, shrubs: { n: 1500, dry: true }, rocks: { n: 520, red: true }, grass: { n: 9000, lo: [120, 92, 48], hi: [222, 190, 122], s: 0.8, seed: true, cover: 0.47 },
+    trees: null, shrubs: { n: 1500, dry: true }, rocks: { n: 520, red: true }, grass: { n: 9000, lo: [120, 92, 48], hi: [222, 190, 122], s: 0.8, seed: true, cover: 0.47, lawn: 22000, bare: 0.52 },
   },
   harbor: {
     sky: { map: 'sky_dusk', gain: [0.42, 0.36, 0.38], sunU: 0.608, sunEl: 5, sunAz: 100, ground: [0.06, 0.05, 0.06] }, sun: { color: [1, 0.55, 0.42], k: 1.3 }, env: 0.75, shadow: true,

@@ -4,7 +4,7 @@ import * as THREE from 'three';
 const V = (value) => ({ value });
 export const white = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); white.needsUpdate = true;
 export const G = { uTime: V(0), uSunDir: V(new THREE.Vector3(0, 1, 0)), uSunCol: V(new THREE.Color()), uFogC: V(new THREE.Color()), uFogS: V(new THREE.Color()), uFogP: V(new THREE.Vector4(0.001, 0.01, 0, 0)), uLamp: V(white), uRect: V(new THREE.Vector4(0, 0, 1, 1)), uLampK: V(0), uWet: V(0), uNoise: V(null),
-  uBeam: V(new THREE.Vector4()), uBeamDir: V(new THREE.Vector3()), uBeamK: V(0), uFlash: V(new THREE.Vector4(0, -99, 0, 0)), uFlashC: V(new THREE.Color()) };
+  uBeam: V(new THREE.Vector4()), uBeamDir: V(new THREE.Vector3()), uBeamK: V(0), uFlash: V(new THREE.Vector4(0, -99, 0, 0)), uView: V(new THREE.Vector4()), uFlashC: V(new THREE.Color()) };
 
 // 可无缝平铺的噪声：R/G 两层不同的平滑噪声，B 高频，A 细胞
 export function noiseTexture(size = 256) {
@@ -16,7 +16,7 @@ export function noiseTexture(size = 256) {
 G.uNoise.value = noiseTexture();
 
 export const HEAD = `
-uniform float uTime,uLampK,uWet,uBeamK;uniform vec3 uSunDir,uSunCol,uFogC,uFogS,uBeamDir,uFlashC;uniform vec4 uFogP,uRect,uBeam,uFlash;uniform sampler2D uLamp,uNoise;
+uniform float uTime,uLampK,uWet,uBeamK;uniform vec3 uSunDir,uSunCol,uFogC,uFogS,uBeamDir,uFlashC;uniform vec4 uFogP,uRect,uBeam,uFlash,uView;uniform sampler2D uLamp,uNoise;
 varying vec3 vW;
 vec3 airlight(vec3 c,vec3 w){vec3 v=w-cameraPosition;float d=length(v),h=uFogP.y,y=h*v.y;vec3 r=v/max(d,1e-3);float k=abs(y)<1e-3?1.:(1.-exp(-y))/y;float f=1.-exp(-uFogP.x*d*exp(-h*max(cameraPosition.y-uFogP.z,0.))*k);float s=max(dot(r,uSunDir),0.);vec3 a=mix(uFogC,uFogS,s*s*s*.75);return mix(c,a,clamp(f,0.,uFogP.w));}
 `;
@@ -58,4 +58,6 @@ export function dress(m, o = {}) {
   };
   const key = JSON.stringify([o.key, o.vis, o.mask, o.lampY, o.lampSpec, (o.vert || '').length, (o.vend || '').length, (o.color || '').length, (o.rough || '').length, (o.normal || '').length, (o.emit || '').length, (o.end || '').length]); m.customProgramCacheKey = () => key; return m;
 }
+// 夹在镜头和自己车之间的别的车：按离视线的远近用网点淡出，不会挡住路。uView：自己车的位置 + 淡出半径
+export const CLEAR = 'if(uView.w>0.){vec3 va=uView.xyz-cameraPosition,vq=vW-cameraPosition;float vh=clamp(dot(vq,va)/dot(va,va),0.,.74),vr=length(vq-va*vh);if(vr<uView.w&&fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))))>max(.10,smoothstep(.6,uView.w,vr)))discard;}';
 export const std = (p, o) => dress(new THREE.MeshStandardMaterial(p), o);

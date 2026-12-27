@@ -14,7 +14,7 @@ export function makePost(renderer) {
   const up = mat(`${S}uniform float k;void main(){vec2 p=mix(cell.xy,cell.zw,u);vec4 c=S(p)*4.+(S(p+px*vec2(1,0))+S(p-px*vec2(1,0))+S(p+px*vec2(0,1))+S(p-px*vec2(0,1)))*2.+S(p+px)+S(p-px)+S(p+px*vec2(1,-1))+S(p+px*vec2(-1,1));gl_FragColor=vec4(c.rgb/16.*k,0.);}`, { k: V(1) }, { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, transparent: true });
   // 半分辨率：普通像素算环境遮蔽（存 a），湿路面沿反射方向在深度图里步进（rgb 为颜色×权重，a 为权重）
   const auxM = mat(`uniform sampler2D dp,sc,nz,m1,m2;uniform mat4 P,Pi,Vm,Vi;uniform float time,ssr,aoK,rain;uniform vec3 cam;
-vec3 at(vec2 q){float d=texture2D(dp,mix(cell.xy,cell.zw,q)).r;vec4 v=Pi*vec4(vec3(q,d)*2.-1.,1.);return v.xyz/v.w;}
+vec3 at(vec2 q){vec2 g=(floor(mix(cell.xy,cell.zw,q)/px)+.5)*px;float d=texture2D(dp,g).r;vec4 v=Pi*vec4(vec3((g-cell.xy)/(cell.zw-cell.xy),d)*2.-1.,1.);return v.xyz/v.w;} // 位置要按取到的那个像素中心还原，否则斜着看的路面会出现横纹
 float ign(vec2 p){return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715))));}
 vec4 M(sampler2D s,vec2 q){return texture2D(s,clamp(mix(cell.xy,cell.zw,q),cell.xy+px*4.,cell.zw-px*4.));}
 void main(){vec2 g=mix(cell.xy,cell.zw,u);float mask=texture2D(sc,g).a,d=texture2D(dp,g).r;if(d>.99999){gl_FragColor=vec4(0,0,0,-1);return;}
@@ -40,7 +40,7 @@ float ign(vec2 p){return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715))
 vec3 film(vec3 x){x=max(x,0.);vec3 a=x*(2.51*x+.03),b=x*(2.43*x+.59)+.14;return clamp(a/b,0.,1.);}
 void main(){vec2 q=u;float n=ign(gl_FragCoord.xy+5.588238*mod(floor(time*60.),64.));vec4 c0=S(q);float car=step(c0.a,.4);vec3 c=lit(q,c0);
  if(blur>0.&&car<.5){float d=texture2D(dp,mix(cell.xy,cell.zw,q)).r;vec4 h=Re*vec4(vec3(q,d)*2.-1.,1.);vec2 v=(q-(h.xy/h.w*.5+.5))*blur;float l=length(v*vec2(aspect,1.));v*=min(1.,.034/max(l,1e-5));if(l>.0012){float w=1.;for(int i=1;i<8;i++){float f=(float(i)-.5+n)/8.-.5;vec2 k=q+v*f;vec4 s=S(k);float g=step(.4,s.a);c+=use(s,A(k))*g;w+=g;}c/=w;}}
- if(boost>0.){vec2 r=(q-vec2(.5,.52));float l=dot(r,r);if(car<.5&&l>.03){vec3 a=vec3(0);for(int i=0;i<5;i++)a+=S(q-r*(float(i)+n)*.022*boost*smoothstep(.03,.3,l)).rgb;c=mix(c,a/5.,boost*.7);}}
+ if(boost>0.){vec2 r=(q-vec2(.5,.52));float l=dot(r,r);float bk=smoothstep(.02,.22,l)*boost;if(car<.5&&bk>.01){vec3 a=vec3(0);float w=0.;for(int i=0;i<6;i++){vec2 k=q-r*(float(i)+n)*.024*bk;vec4 s=S(k);float g=step(.4,s.a);a+=use(s,A(k))*g;w+=g;}if(w>0.)c=mix(c,a/w,min(.85,bk*1.3));}}
  vec4 b=texture2D(bl,clamp(mix(cell.xy,cell.zw,q),cell.xy+px*2.,cell.zw-px*2.));c+=b.rgb*bloom;
  if(shaft>0.&&sun.z>0.){vec2 r=(sun.xy-q)*vec2(.9);float s=0.;for(int i=0;i<10;i++){s+=texture2D(m1,clamp(mix(cell.xy,cell.zw,q+r*(float(i)+n)/10.),cell.xy+px*4.,cell.zw-px*4.)).a*(1.-float(i)*.07);}vec2 e=(sun.xy-q)*vec2(aspect,1.);c+=shaftC*shaft*s*.1*exp(-dot(e,e)*3.2)*sun.z;}
  c*=expo;float vg=dot(u-.5,u-.5);c*=1.-vg*.62;c=c*gain;c=film(c*.92);float L=dot(c,vec3(.2126,.7152,.0722));c=mix(vec3(L),c,sat);c=c+lift*(1.-c)*(1.-c);c=mix(c,c*c*(3.-2.*c),contrast);

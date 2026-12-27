@@ -29,6 +29,8 @@ Phones without tilt sensors switch to touch steering. Drifts, near misses, drivi
 - Launch: holding the gas during the countdown raises the revs. Be in the green part of the rev counter when the race starts for a faster launch; too many revs spin the tyres.
 - Corner signs: 150, 100 and 50 are the metres left before the corner, and red arrow boards stand on the outside of it. The guide line on the road turns red when you should brake. In the lobby it can be off, shown only when you need to brake, or always on.
 - The shoulder has less grip. Dents and scratches are only cosmetic.
+- Brush a barrier at a shallow angle and you slide along it. Hit it head-on, or hit another car hard enough, and your car rolls; about 2.5 seconds later it is back on the track. Rolling a rival earns nitro.
+- Traffic can be knocked spinning or flipped, and one crash can set off the next. Anything between the camera and your own car fades out so the road stays visible.
 
 ## Vehicles
 | In game | What it is like |
@@ -70,5 +72,5 @@ Switch 画质 (graphics) in the lobby or the pause menu. 精致 (Fine) uses a hi
 ## Credits
 - The three sports cars are adapted from "Car Concept" by Eric Chadwick (Darmstadt Graphics Group GmbH, 2024), based on a public-domain model by Unity Fan, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The model was simplified, merged and repainted for this game.
 - Skies, ground and rock textures, trees, shrubs, stones and concrete barriers are from [Poly Haven](https://polyhaven.com) (CC0), compressed and simplified.
-- The muscle car, rally car, off-roader, both motorbikes and their riders are original designs made by the scripts in `tools/`.
-- Buildings, traffic, signs, the harbour and all sounds are generated in code. Shop names on the signs are made up.
+- The muscle car, rally car, off-roader, both motorbikes and their riders, and the saloon, SUV, van and truck in traffic are original designs made by the scripts in `tools/`.
+- Buildings, signs, the harbour and all sounds are generated in code. Shop names on the signs are made up.

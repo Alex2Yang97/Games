@@ -56,3 +56,17 @@ test('计时赛：没有警车和车流，车互不相撞，按最快圈排名�
   assert.equal(r.phase, 'over'); assert.ok(!(seen.crash || []).some((e) => e.other >= 0)); assert.ok(r.cars.every((c) => !c.cop)); const res = r.results(), laps = res.map((x) => x.lap); assert.deepEqual(laps, [...laps].sort((a, b) => a - b));
   for (const c of r.racers) { assert.equal(c.laps.length, 2); assert.equal(c.bestLap, Math.min(...c.laps)); assert.ok(Math.abs(c.bestRec.length / 40 - c.bestLap) < 0.3, '轨迹长度与圈速对不上'); assert.ok(c.bestLog.every((v, i, a) => !i || v >= a[i - 1])); }
 });
+// ---- 碰撞 ----
+const solo = (seed = 3, track = 1) => { const r = new Race(buildTrack(TRACKS[track]), field(2, false), { laps: 3, seed, police: 0, traffic: false }); r.count = 0.01; run(r, 0.1); r.put(r.cars[1], 2000, 0, 0); r.cars[1].safe = 0; return r; };
+const aim = (r, c, s, d, v, deg) => { r.put(c, s, d, 0); c.safe = 0; const o = r.track.at(s), y = Math.atan2(o.tx, o.tz) - (deg * Math.PI) / 180; c.yaw = c.pyaw = y; c.vx = Math.sin(y) * v; c.vz = Math.cos(y) * v; };
+test('撞护栏：小角度是擦过去，正面撞会损失大半速度或翻车', () => {
+  const speed = (deg) => { const r = solo(), c = r.cars[0]; c.spec = SPECS[0]; aim(r, c, 300, r.track.edge - 4, 45, deg); const seen = run(r, 1.2), dents = c.dents.length; assert.ok(seen.wall?.length, `${deg}° 没有撞上`); assert.ok(Math.abs(c.d) < r.track.half + 6); return { v: Math.hypot(c.vx, c.vz), wreck: !!seen.wreck, dents }; };
+  const glance = speed(10), square = speed(75); assert.ok(glance.v > 34 && !glance.wreck, `擦墙后只剩 ${glance.v}`); assert.ok(square.wreck || square.v < 20, `正面撞墙后还有 ${square.v}`); assert.ok(square.dents > 0, '撞墙没有留下凹痕');
+});
+test('高速追尾：车流会被撞飞、翻滚，最后停下来；车壳留下凹痕', () => {
+  const r = solo(5), c = r.cars[0]; aim(r, c, 312, 2.2, 58, 0); const q = r.newTraffic({ i: 0, s: 330, d: 2, dir: 1 }); Object.assign(q, { kind: 'sedan', v: 12, v0: 12 }); r.traffic.push(q);
+  let high = 0, still = 0; run(r, 7, () => { if (!q.rb) return; high = Math.max(high, q.y - r.ground(q.s, q.d)); if (Math.hypot(...q.rb.v) < 0.3) still++; }); assert.ok(q.loose > 0, '没有被撞飞'); assert.ok(q.ding?.[4] > 0.1, '没有凹痕'); assert.ok(still > 60, '一直停不下来'); assert.ok(high < 6, `飞得太高 ${high}`);
+});
+test('翻车后会回到赛道继续开', () => {
+  const r = solo(8), c = r.cars[0]; aim(r, c, 300, 0, 60, 0); r.wreck(c, 0, 1, 30, r.cars[1]); assert.ok(c.rb && c.down > 0); const seen = run(r, 4); assert.ok(!c.rb && !(c.down > 0), '没有回到赛道'); assert.ok(Math.abs(c.d) < r.track.half); assert.ok(seen.respawn?.length || c.vf > 5); assert.ok(Number.isFinite(c.x + c.y + c.z + c.w));
+});

@@ -158,7 +158,9 @@ function handler(req, res) {
   if (!file.startsWith(base + path.sep)) return json(res, 404, { error: 'not found' });
   fs.readFile(file, (err, data) => {
     if (err) return json(res, 404, { error: 'not found' });
-    res.writeHead(200, { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream', 'cache-control': vendor || name.startsWith('/assets/') ? 'max-age=86400' : 'no-cache', 'x-content-type-options': 'nosniff' });
+    const asset = name.startsWith('/assets/'), etag = asset ? `"${crypto.createHash('sha1').update(data).digest('base64url')}"` : undefined; // 模型更新后浏览器要能立刻拿到新的
+    if (asset && req.headers['if-none-match'] === etag) { res.writeHead(304, { etag, 'cache-control': 'no-cache' }); return res.end(); }
+    res.writeHead(200, { ...(etag && { etag }), 'content-type': TYPES[path.extname(file)] || 'application/octet-stream', 'cache-control': vendor ? 'max-age=86400' : 'no-cache', 'x-content-type-options': 'nosniff' });
     res.end(data);
   });
 }
