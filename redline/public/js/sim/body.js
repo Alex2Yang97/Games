@@ -12,9 +12,12 @@ export function launch(o, size, pitch = 0, roll = 0) {
   const { m, hw, hl, H, cz = 0 } = size, com = H * 0.36, w = hw * 0.92, t = hw * 0.7, wz = hl * 0.62;
   // 接触点（相对质心）：四个轮子、车头车尾的上下角、车顶四角。最后一位 1 表示轮子
   const pts = [[w, -com, wz, 1], [-w, -com, wz, 1], [w, -com, -wz, 1], [-w, -com, -wz, 1]]; for (const s of [1, -1]) for (const e of [1, -1]) pts.push([s * w, H * 0.2 - com, e * hl, 0], [s * hw, H * 0.55 - com, e * hl * 0.96, 0], [s * t, H - com, e * hl * (e > 0 ? 0.22 : 0.62), 0]);
+  if (size.body) { // 小物件：箱子八个角、圆桶上下两圈、路锥的方底座加尖顶
+    pts.length = 0; const top = H - com; if (size.body === 'round') for (let i = 0; i < 8; i++) { const a = (i * Math.PI) / 4, x = cos(a) * hw, z = sin(a) * hw; pts.push([x, -com, z, 0], [x, top, z, 0]); } else { for (const x of [-hw, hw]) for (const z of [-hl, hl]) { pts.push([x, -com, z, 0]); if (size.body === 'box') pts.push([x, top, z, 0]); } if (size.body === 'cone') pts.push([0, top, 0, 0]); }
+  }
   const k = 12 / m, L = hl * 2, W = hw * 2, q = [0, sin(o.yaw / 2), 0, cos(o.yaw / 2)], spin = o.spec ? -(o.w || 0) : 0;
   if (pitch || roll) { const a = sin(pitch / 2), b = sin(roll / 2), c = cos(pitch / 2), d = cos(roll / 2), r = [a * d, a * b * -1, c * b, c * d], [x, y, z, s] = q; q[0] = s * r[0] + x * r[3] + y * r[2] - z * r[1]; q[1] = s * r[1] - x * r[2] + y * r[3] + z * r[0]; q[2] = s * r[2] + x * r[1] - y * r[0] + z * r[3]; q[3] = s * r[3] - x * r[0] - y * r[1] - z * r[2]; }
-  o.rb = { m, hw, hl, H, cz, com, pts, q, pq: q.slice(), v: [o.vx || 0, o.vy || 0, o.vz || 0], w: [0, spin, 0], ii: [k / (H * H + L * L), k / (W * W + L * L), k / (H * H + W * W)], p: [0, 0, 0], calm: 0, hit: 0 };
+  o.rb = { m, hw, hl, H, cz, com, pts, q, pq: q.slice(), v: [o.vx || 0, o.vy || 0, o.vz || 0], w: [0, spin, 0], ii: [k / (H * H + L * L), k / (W * W + L * L), k / (H * H + W * W)], p: [0, 0, 0], calm: 0, hit: 0, light: size.body ? size.light ?? 0.022 : 0 };
   turn(q, 0, com, cz, A); o.rb.p[0] = o.x + A[0]; o.rb.p[1] = o.y + A[1] + 0.02; o.rb.p[2] = o.z + A[2]; return o.rb;
 }
 // 由质心推回车的原点、朝向和速度，其余代码（画面、电脑车手、名次）照旧读这些
@@ -37,16 +40,17 @@ function contact(b, rx, ry, rz, nx, ny, nz, pen, dt, e, mu, wheel) {
 }
 const W = { rb: null, vx: 0, vz: 0 };
 
+// 轻的小物件（b.light）受空气阻力大，滚几下就停。
 // 推进一步。返回这一步里车身（不是轮子）最重的一次撞地速度，用来放火花和声音
 export function fly(o, T, dt) {
   const b = o.rb; b.pq[0] = b.q[0]; b.pq[1] = b.q[1]; b.pq[2] = b.q[2]; b.pq[3] = b.q[3]; if (b.calm > 0.5) { b.v[0] = b.v[1] = b.v[2] = b.w[0] = b.w[1] = b.w[2] = 0; o.vx = o.vz = 0; return 0; }
-  b.v[1] -= GRAV * dt; const air = 1 - dt * 0.05, damp = 1 - dt * 0.35; for (let i = 0; i < 3; i++) { b.v[i] *= air; b.w[i] = clamp(b.w[i] * damp, -9, 9); b.p[i] += b.v[i] * dt; }
+  b.v[1] -= GRAV * dt; const lt = b.light, air = 1 - dt * (lt ? 0.05 + lt * hypot(...b.v) : 0.05), damp = 1 - dt * (lt ? 1.4 : 0.35); for (let i = 0; i < 3; i++) { b.v[i] *= air; b.w[i] = clamp(b.w[i] * damp, -9, 9); b.p[i] += b.v[i] * dt; }
   const [x, y, z, w] = b.q, [p, q, r] = b.w, h = dt / 2; b.q[0] += h * (p * w + q * z - r * y); b.q[1] += h * (q * w + r * x - p * z); b.q[2] += h * (r * w + p * y - q * x); b.q[3] += h * (-p * x - q * y - r * z); const l = 1 / hypot(...b.q); for (let i = 0; i < 4; i++) b.q[i] *= l;
-  T.locate(b.p[0], b.p[2], o.s, Q); o.s = Q.s; T.at(o.s, P); const { slope: sl, bank: bk } = P, gx = -(sl * P.tx - bk * P.nx), gz = -(sl * P.tz - bk * P.nz), gl = 1 / hypot(gx, 1, gz); let bang = 0, touch = 0;
+  T.locate(b.p[0], b.p[2], o.s, Q); o.s = Q.s; T.at(o.s, P); const { slope: sl, bank: bk } = P, gx = -(sl * P.tx - bk * P.nx), gz = -(sl * P.tz - bk * P.nz), gl = 1 / hypot(gx, 1, gz); let bang = 0, touch = 0; const mark = (v, a, c, d, nx, ny, nz) => { if (v <= bang) return; bang = v; const m = b.at || (b.at = [0, 0, 0, 0, 0, 0]); m[0] = a; m[1] = c + b.com; m[2] = d + b.cz; back(b.q, nx, ny, nz, B); m[3] = B[0]; m[4] = B[1]; m[5] = B[2]; }; // 记下最重的一次磕在车身哪里、朝哪个方向
   for (let n = 0; n < 2; n++) for (const [a, c, d, wheel] of b.pts) {
     turn(b.q, a, c, d, R); const [rx, ry, rz] = R, ex = b.p[0] + rx - P.x, ez = b.p[2] + rz - P.z, side = ex * P.nx + ez * P.nz, g = P.y + (ex * P.tx + ez * P.tz) * sl - side * bk, pen = (g - b.p[1] - ry) * gl;
-    if (pen > 0) { touch++; const v = contact(b, rx, ry, rz, gx * gl, gl, gz * gl, pen, dt, wheel ? 0.12 : 0.22, wheel ? 0.72 : 0.5, wheel); if (!wheel) bang = max(bang, v); }
-    const over = abs(side) - T.edge; if (over > 0) { const s = -sign(side), v = contact(b, rx, ry, rz, P.nx * s, 0, P.nz * s, over, dt, 0.24, 0.28, 0); bang = max(bang, v); }
+    if (pen > 0) { touch++; const v = contact(b, rx, ry, rz, gx * gl, gl, gz * gl, pen, dt, lt ? 0.3 : wheel ? 0.12 : 0.22, lt ? 0.75 : wheel ? 0.72 : 0.5, wheel); if (!wheel) mark(v, a, c, d, gx * gl, gl, gz * gl); }
+    const over = abs(side) - T.edge; if (over > 0) { const s = -sign(side), v = contact(b, rx, ry, rz, P.nx * s, 0, P.nz * s, over, dt, 0.24, 0.28, 0); mark(v, a, c, d, P.nx * s, 0, P.nz * s); }
   }
   if (touch && hypot(...b.v) < 0.35 && hypot(...b.w) < 0.3) b.calm += dt; else b.calm = 0;
   sync(o); T.locate(o.x, o.z, o.s, Q); o.s = wrap(Q.s, T.length); o.d = Q.d; return bang;

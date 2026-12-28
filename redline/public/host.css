@@ -12,7 +12,7 @@ body[data-phase=race] #corner button:not(#menu){opacity:0;transition:opacity .2s
 #screen{position:fixed;inset:0;pointer-events:none;z-index:4}#screen>*{pointer-events:auto}
 
 /* 大厅 */
-.lobby{position:absolute;inset:0;display:grid;grid-template-columns:minmax(270px,320px) minmax(0,1fr);background:linear-gradient(0deg,rgba(11,13,16,.88),rgba(11,13,16,.1) 62%,rgba(11,13,16,0))}
+.lobby{position:absolute;inset:0;display:grid;grid-template-columns:minmax(270px,320px) minmax(0,1fr);background:linear-gradient(0deg,rgba(11,13,16,.9),rgba(11,13,16,.62) 58%,rgba(11,13,16,.38) 84%,rgba(11,13,16,.05))}
 .lobby aside{background:var(--pan);padding:clamp(18px,3.2vh,36px) 28px;display:flex;flex-direction:column;gap:clamp(10px,1.8vh,18px);overflow:auto}
 .lobby h1{font-size:clamp(44px,7.4vh,70px);line-height:1.02;font-weight:800;letter-spacing:-.01em;font-style:italic}.lobby h1 span{color:var(--red)}
 .qr{background:#fff;padding:11px;border-radius:4px;width:min(100%,32vh)}.qr svg{display:block;width:100%;height:auto}
@@ -32,7 +32,7 @@ fieldset{border:0;padding:0;min-width:0}legend{font-size:13px;color:var(--mut);m
 
 /* 开场 */
 .intro{position:absolute;left:0;right:0;bottom:0;padding:26vh 6vw 8vh;background:linear-gradient(0deg,rgba(11,13,16,.92),rgba(11,13,16,0))}
-.intro h1{font:italic 800 clamp(48px,8.4vw,120px)/1.05 var(--cn);letter-spacing:-.02em}.intro .round{font-weight:600;font-size:22px}.intro b,.sheet header b{background:var(--red);color:#fff;font-size:.8em;padding:2px 10px;margin-left:12px;border-radius:3px}.intro .hint{font-size:20px;color:#cfd5dc}.intro .wait{color:var(--mut);height:1.6em}
+.intro h1{font:italic 800 clamp(48px,8.4vw,120px)/1.05 var(--cn);letter-spacing:-.02em}.intro .round{font-weight:600;font-size:22px}.intro b,.sheet header b{background:var(--red);color:#fff;font-size:.8em;padding:2px 10px;margin-left:12px;border-radius:3px}.intro .hint{font-size:20px;color:#cfd5dc}.intro .song{font-size:16px;color:var(--mut);margin-top:6px}.intro .wait{color:var(--mut);height:1.6em}
 
 /* 比赛 HUD：--u 随分屏数量缩小 */
 #hud{position:fixed;inset:0;display:grid;pointer-events:none;z-index:2}

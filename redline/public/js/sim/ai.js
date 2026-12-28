@@ -1,6 +1,6 @@
 // 电脑车手（也托管掉线玩家）与警车。只通过方向/油门/刹车开车，和人遵守同样的物理。
 import { gap, wrap } from './track.js';
-import { turnTo } from './car.js';
+import { hold, turnTo } from './car.js';
 import { grip } from './line.js';
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), P = {}, Q = {};
 
@@ -13,14 +13,14 @@ function follow(race, c, want, v, dt) {
   const T = race.track, i = T.idx(c.s + v * 0.01), j = T.idx(c.s + v * 0.045), n = T.N, dl = (T.line.d[(j + 2) % n] - T.line.d[(j + n - 2) % n]) / (4 * T.step), f = T.at(c.s + v * 0.045, Q);
   c.aimD ??= c.d; const rate = 3.5 + v * 0.13; c.aimD += clamp(want - c.aimD, -rate * dt, rate * dt); if (Math.abs(c.aimD - c.d) > 3.2) c.aimD = c.d + clamp(c.aimD - c.d, -3.2, 3.2);
   const dodge = clamp(Math.abs(c.aimD - T.line.d[j]) / 1.6, 0, 1), dir = Math.atan2(f.tx, f.tz) - Math.atan(dl * (1 - dodge)) - Math.atan(((c.aimD - c.d) * (0.5 + 1.1 * dodge)) / (v * 0.55 + 5)), course = v > 8 ? Math.atan2(c.vx, c.vz) : c.yaw, head = c.yaw + turnTo(course - c.yaw) * 0.8;
-  const mu = (race.mu + (1 - race.mu) * c.spec.wet) * c.spec.grip * (c.flat > 0 ? 0.62 : 1), need = (T.line.k[i] * v * v) / (grip(v) * mu), ff = Math.sign(need) * (1 - (1 - Math.min(1, Math.abs(need))) ** 0.53);
+  const mu = (race.mu + (1 - race.mu) * c.spec.wet) * c.spec.grip * hold(c.spec, v) * (c.flat > 0 ? 0.62 : 1), need = (T.line.k[i] * v * v) / (grip(v) * mu), ff = Math.sign(need) * (1 - (1 - Math.min(1, Math.abs(need))) ** 0.53);
   c.in.steer = clamp(ff + turnTo(head - dir) * 18 - (c.w - v * T.line.k[j]) * 0.35, -1, 1);
 }
 // 在整条路宽上挑一条最空、又离赛车线最近的缝。算的是“开到那里时”前车会在哪，所以能提前变道
 function thread(race, c, want, v) {
   const L = race.track.length, bike = c.spec.bike, lim = race.track.half + (bike ? 0.8 : -1.1), wide = c.spec.r + (bike ? 0.6 : 0.35), near = []; let slow = false;
   const put = (s, d, ov, r, hl) => { const a = gap(s, c.s, L), close = v - ov; if (a < -hl - 2 || a > 280) return; if (a > hl + 2.4 && close < 1) return; const t = Math.max(0, a - hl - 2.2) / Math.max(1, close); if (t < 3.8) near.push([d, r + wide, t]); };
-  for (const o of race.traffic) if (o.on) put(o.s, o.d, o.loose ? 0 : o.v * o.dir, o.long ? 1.2 : 1, o.hl);
+  for (const o of race.traffic) if (o.on) { put(o.s, o.d, o.loose ? 0 : o.v * o.dir, o.long ? 1.2 : 1, o.hl); if (o.next != null && !o.loose) put(o.s, o.next, o.v * o.dir, o.long ? 1.2 : 1, o.hl); }
   for (const o of race.props) if (!o.hit) put(o.s, o.d, 0, o.kind === 'police' ? 2.1 : o.r, 0.5);
   for (const o of race.cars) if (o !== c && !o.out) put(o.s, o.d, o.vf, o.spec.r + 0.1, o.spec.off + o.spec.r);
   if (!near.length) { c.pick = undefined; return [clamp(want, -lim, lim), false]; }
@@ -48,7 +48,7 @@ export function racer(race, c, dt) {
   // 偶尔犯错：刹车晚了一点，水平越低越常见
   if (c.err > 0) c.err -= dt; else if (race.rand() < dt * 0.016 * clamp((1.02 - sk) * 9, 0.05, 1.3)) c.err = 1.6;
   // 偏离赛车线时弯会变急，相应收一点速度
-  const off = Math.abs(c.d - T.line.d[T.idx(c.s)]), lim = T.limit[T.idx(c.s + v * 0.12)] * sk * (c.spec.bike ? c.spec.grip * 0.985 : Math.sqrt(c.spec.grip)) * Math.sqrt(race.mu + (1 - race.mu) * c.spec.wet) * (1 - bend * Math.min(0.09, off * 0.022)) * (c.err > 0 ? 1.07 : 1), hot = v > lim;
+  const off = Math.abs(c.d - T.line.d[T.idx(c.s)]), base = T.limit[T.idx(c.s + v * 0.12)], lim = base * Math.sqrt(hold(c.spec, base)) * sk * (c.spec.bike ? c.spec.grip * 0.985 : Math.sqrt(c.spec.grip)) * Math.sqrt(race.mu + (1 - race.mu) * c.spec.wet) * (1 - bend * Math.min(0.09, off * 0.022)) * (c.err > 0 ? 1.07 : 1), hot = v > lim;
   c.in.brake = v > lim + 1.6 || (slow && v > 14); c.in.gas = !hot && !c.in.brake; c.in.hand = false;
   const straight = Math.min(T.limit[T.idx(c.s + 60)], T.limit[T.idx(c.s + 130)]);
   c.think -= dt; if (c.nosOn > 0) c.nosOn -= dt; else if (c.nitro > 0.55 && straight > 66 && c.think <= 0 && race.t > 4) { c.nosOn = 1.2 + race.rand() * 1.4; c.think = 3 + race.rand() * 6; }
